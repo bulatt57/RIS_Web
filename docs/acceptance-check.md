@@ -1,11 +1,21 @@
-# Таблица проверки трёх критериев приёмки из ТЗ (ЛР12 — TaskControl)
+# Проверка трёх критериев приёмки из ЛР1 (ЛР12–ЛР13 — TaskControl)
 
 Курс: Б1.В.ДЭ.01.02.02 · КГЭУ · семестр 1 · 2026/2027  
 Студент: Тухбатуллин Булат Айдарович · Группа: ТРИС-1-23  
 Стенд: Vue 3 (`http://localhost:5173`) + ASP.NET Core 8 (`http://localhost:5000`) + PostgreSQL (`localhost:5432`, БД `course_assignments`).
 
-| № | Критерий приёмки из ЛР1 (ТЗ) | Шаг проверки на стенде | Что ожидаем увидеть | Где смотреть (экран / запрос / SQL) |
-|---|------------------------------|------------------------|---------------------|-------------------------------------|
-| 1 | **Создание поручения с присвоением номера `ПОР-ГГГГ-NNNN` и статуса `New`** | 1. Войти на `http://localhost:5173/login` как `Manager` (`r.salikhov@tattelecom.local`).<br>2. Открыть `/new`, заполнить `title`, `departmentId`, `description`, `dueDate` и нажать «Создать поручение». | Статус ответа `201 Created`, в ответе и на экране появляются сгенерированные `id` и `number` (`ПОР-2026-XXXX`), статус `"New"`, `assigneeUserId: null`. | **Экран:** карточка созданного поручения и строка в реестре `/`.<br>**Запрос (Network):** `POST http://localhost:5000/api/assignments` → `201 Created`, JSON с `id` и `number`.<br>**SQL:** `SELECT id, number, title, status, assignee_user_id FROM assignments WHERE id = <id>;` |
-| 2 | **Назначение исполнителя, перевод в `InProgress` под вторым пользователем и сохранность после рестарта API** | 1. В реестре `/` под `Manager` выбрать исполнителя (`#2`) и нажать «Назначить».<br>2. Войти под `Executor` (`b.tukhbatullin@tattelecom.local`) и нажать «Взять в работу (InProgress)».<br>3. Перезапустить `dotnet run` (`Ctrl+C` → `dotnet run`) и обновить реестр. | `PATCH .../assignee` → `200 OK`; `PATCH .../status` → `200 OK`, статус стал `InProgress`, записан `started_at`. После рестарта API тот же `id` и `number` остаются на месте. | **Экран:** бейдж `InProgress` и назначенный исполнитель в строке `#<id>`.<br>**Запрос (Network):** `PATCH .../assignee` (`200`), `PATCH .../status` (`200`), `GET /api/assignments` (`200`).<br>**SQL:** `SELECT id, number, title, status, assignee_user_id, started_at FROM assignments WHERE id = <id>;` |
-| 3 | **Серверное разграничение прав (`401` / `403`) и безопасный вывод текста без XSS** | 1. Отправить `POST /api/assignments` без токена.<br>2. Попробовать сменить статус чужого поручения под вторым исполнителем (`a.karimov@tattelecom.local`).<br>3. Создать поручение с описанием `<script>alert(1)</script>`. | Гость получает `401 Unauthorized`; чужой исполнитель получает `403 Forbidden`; строка `<script>alert(1)</script>` выводится обычным текстом без всплывающего `alert`. | **Экран:** строка `<script>alert(1)</script>` видна в реестре `/` и карточке `/new`, `alert` не появляется.<br>**Запрос (Network):** `401` без токена, `403` на чужой `id`.<br>**SQL:** `SELECT id, description FROM assignments WHERE id = <id>;` |
+## Таблица критериев (формат Дано / Когда / Тогда / Факт)
+
+<!-- AUTO_ACCEPTANCE_START -->
+| Критерий | Дано | Когда | Тогда | Факт (UI / Network / SQL / Рестарт) |
+|----------|------|-------|-------|-------------------------------------|
+| **Создать** | Принимающий (`Manager`: `r.salikhov@tattelecom.local`) вошёл через `/login` | Заполнил форму `/new` (`title`, `departmentId`, `description`) и нажал «Создать поручение» | `POST /api/assignments` → `201 Created`, присвоен уникальный `number` (`ПОР-2026-XXXX`), статус `New`, `assigneeUserId = null` | Выполняется: запись `id = 8`, `number = ПОР-2026-0008` видна на экране, в ответе `POST 201` и в `SELECT` PostgreSQL |
+| **Назначить** | Существует запись со статусом `New` (`id = 8`) | `Manager` на странице `/` выбрал исполнителя (`Executor #1`) и нажал «Назначить» | `PATCH /api/assignments/{id}/assignee` → `200 OK`, `assigneeUserId` сохранён в БД | Выполняется: `assigneeUserId = 2` виден в реестре `/`, в ответе `PATCH 200` и в строке PostgreSQL |
+| **В работу** | Вошёл назначенный исполнитель (`Executor #1`: `b.tukhbatullin@tattelecom.local`) | Нажал «Взять в работу (InProgress)» у назначенной ему записи `id = 8` | `PATCH /api/assignments/{id}/status` → `200 OK`, статус `InProgress`, заполнен `started_at`; после рестарта API запись на месте | Выполняется: статус `InProgress` подтверждён в UI, Network, `SELECT` и после перезапуска `dotnet run` |
+<!-- AUTO_ACCEPTANCE_END -->
+
+## Дополнительные проверки безопасности (ЛР11–ЛР13)
+
+- **Гость без входа:** `POST /api/assignments` без заголовка `Authorization` → `401 Unauthorized`.
+- **Чужой исполнитель (IDOR):** `Executor #2` (`a.karimov@tattelecom.local`) пытается изменить статус записи `id = 8`, назначенной `Executor #1` → `403 Forbidden`.
+- **XSS-защита:** описание с `<script>alert(1)</script>` отображается во Vue через `{{ ... }}` как обычный текст, окно `alert` не появляется.
