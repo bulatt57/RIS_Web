@@ -1,8 +1,5 @@
 // Учебный mock-модуль (имитация ответов сервера ASP.NET Core)
-// Переключатель для проверки ошибки 500 (Шаг B и Шаг G методички)
 export const force500 = false
-
-// Переключатель для проверки пустого списка [] со статусом 200 (Шаг D методички)
 export const forceEmpty = false
 
 const DELAY_MS = 500
@@ -11,7 +8,7 @@ function wait(ms = DELAY_MS) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-let nextId = 5
+let nextId = 6
 
 const mockItems = [
   {
@@ -20,7 +17,10 @@ const mockItems = [
     title: 'Проверить оптическую линию на узле доступа',
     departmentId: 1,
     description: 'Выполнить диагностику затухания сигнала после плановых работ и приложить сводку',
-    status: 'New'
+    status: 'New',
+    urgent: true,
+    deadline: '2026-11-03T14:00:00Z',
+    assigneeUserId: null
   },
   {
     id: 2,
@@ -28,7 +28,10 @@ const mockItems = [
     title: 'Подготовить сводку по ночным инцидентам',
     departmentId: 3,
     description: 'Собрать данные из системы мониторинга за смену и передать руководителю ЕЦУиМС',
-    status: 'InProgress'
+    status: 'InProgress',
+    urgent: false,
+    deadline: '2026-11-04T14:00:00Z',
+    assigneeUserId: 2
   },
   {
     id: 3,
@@ -36,7 +39,10 @@ const mockItems = [
     title: 'Согласовать окно плановых работ на магистрали',
     departmentId: 2,
     description: 'Подготовить график переключения каналов транспортной сети без прерывания сервиса',
-    status: 'Closed'
+    status: 'Closed',
+    urgent: false,
+    deadline: '2026-11-06T14:00:00Z',
+    assigneeUserId: 3
   },
   {
     id: 4,
@@ -44,7 +50,21 @@ const mockItems = [
     title: 'Выездная проверка резервного питания базового узла',
     departmentId: 4,
     description: 'Проверить ёмкость аккумуляторных батарей и работу дизель-генератора на узле связи',
-    status: 'Cancelled'
+    status: 'Cancelled',
+    urgent: false,
+    deadline: '2026-11-07T14:00:00Z',
+    assigneeUserId: null
+  },
+  {
+    id: 5,
+    number: 'ПОР-2026-0005',
+    title: 'Проверить резервный канал связи на узле Б',
+    departmentId: 2,
+    description: 'После грозы наблюдается затухание сигнала на резервной линии транспортной сети',
+    status: 'New',
+    urgent: true,
+    deadline: '2026-11-07T09:00:00Z',
+    assigneeUserId: null
   }
 ]
 
@@ -113,10 +133,13 @@ export async function mockCreateTicket(body) {
     title: cleanTitle,
     departmentId: deptId,
     description: cleanDescription,
-    status: 'New'
+    status: 'New',
+    urgent: Boolean(body?.urgent),
+    deadline: body?.deadline || new Date(Date.now() + 2 * 86400000).toISOString(),
+    assigneeUserId: null
   }
 
-  mockItems.push(created)
+  mockItems.unshift(created)
 
   return {
     ok: true,

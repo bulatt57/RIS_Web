@@ -9,5 +9,6 @@ public class Department
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
 
+    public ICollection<User> Users { get; set; } = new List<User>();
     public ICollection<Assignment> Assignments { get; set; } = new List<Assignment>();
 }

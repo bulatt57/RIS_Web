@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace backend.Dtos;
 
 /// <summary>
@@ -5,5 +7,8 @@ namespace backend.Dtos;
 /// </summary>
 public class ChangeStatusRequest
 {
-    public string? Status { get; set; }
+    [Required(ErrorMessage = "Поле status обязательно.")]
+    [RegularExpression("^(New|InProgress|Closed|Cancelled)$",
+        ErrorMessage = "Недопустимый статус. Разрешены: New, InProgress, Closed, Cancelled.")]
+    public string Status { get; set; } = string.Empty;
 }

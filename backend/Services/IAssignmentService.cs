@@ -50,7 +50,11 @@ public interface IAssignmentService
     string GetLabStageNote();
     IReadOnlyList<AssignmentResponse> GetAll();
     AssignmentResponse? GetById(int id);
-    ServiceResult<AssignmentResponse> Create(CreateAssignmentRequest? request);
-    ServiceResult<AssignmentResponse> AssignUser(int id, AssignAssigneeRequest? request);
-    ServiceResult<AssignmentResponse> ChangeStatus(int id, ChangeStatusRequest? request);
+    ServiceResult<AssignmentResponse> Create(CreateAssignmentRequest request, int? currentUserId);
+    ServiceResult<AssignmentResponse> AssignUser(int id, AssignAssigneeRequest request, int? currentUserId);
+    ServiceResult<AssignmentResponse> ChangeStatus(int id, ChangeStatusRequest request, int? currentUserId);
+    IReadOnlyList<DepartmentResponse> GetDepartments();
+    DepartmentResponse? GetDepartmentById(int id);
+    IReadOnlyList<UserResponse> GetUsers(string? role = null, int? departmentId = null);
+    UserResponse? GetUserById(int id);
 }

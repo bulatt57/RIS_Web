@@ -1,92 +1,117 @@
--- Лабораторная работа №9–10: Начальные учебные данные (seed.sql)
+-- Лабораторная работа №9 (доработка): Начальные учебные данные (seed.sql)
 -- Очистка таблиц перед повторной загрузкой с перезапуском счётчиков идентификаторов
-TRUNCATE TABLE assignments, users, departments RESTART IDENTITY CASCADE;
+TRUNCATE TABLE status_log, assignments, users, departments RESTART IDENTITY CASCADE;
 
 -- 1. Справочник подразделений ЕЦУиМС ПАО «Таттелеком»
-INSERT INTO departments (id, code, name) VALUES
-    (1, 'ACCESS', 'Сеть доступа'),
-    (2, 'TRANSPORT', 'Транспортная сеть'),
-    (3, 'MONITORING', 'Мониторинг'),
-    (4, 'OPERATIONS', 'Эксплуатация');
+INSERT INTO departments (code, name) VALUES
+    ('ACCESS', 'Сеть доступа'),
+    ('TRANSPORT', 'Транспортная сеть'),
+    ('MONITORING', 'Мониторинг'),
+    ('OPERATIONS', 'Эксплуатация');
 
-SELECT setval(pg_get_serial_sequence('departments', 'id'), (SELECT MAX(id) FROM departments));
-
--- 2. Пользователи: руководители и инженеры
-INSERT INTO users (id, full_name, email, role) VALUES
-    (1, 'Салихов Рустам Ильдарович', 'r.salikhov@tattelecom.local', 'Manager'),
-    (2, 'Тухбатуллин Булат Айдарович', 'b.tukhbatullin@tattelecom.local', 'Engineer'),
-    (3, 'Каримов Айрат Маратович', 'a.karimov@tattelecom.local', 'Engineer'),
-    (4, 'Зарипова Алия Фаритовна', 'a.zaripova@tattelecom.local', 'Dispatcher'),
-    (5, 'Ибрагимов Тимур Рафаэлевич', 't.ibragimov@tattelecom.local', 'Engineer');
-
-SELECT setval(pg_get_serial_sequence('users', 'id'), (SELECT MAX(id) FROM users));
+-- 2. Пользователи (роли по ТЗ: manager — руководитель, executor — исполнитель, viewer — наблюдатель)
+INSERT INTO users (full_name, login, email, role, department_id) VALUES
+    ('Салихов Рустам Ильдарович', 'manager', 'r.salikhov@tattelecom.local', 'manager', NULL),
+    ('Тухбатуллин Булат Айдарович', 'exec1', 'b.tukhbatullin@tattelecom.local', 'executor', 3),
+    ('Каримов Айрат Маратович', 'exec2', 'a.karimov@tattelecom.local', 'executor', 2),
+    ('Зарипова Алия Фаритовна', 'viewer', 'a.zaripova@tattelecom.local', 'viewer', NULL),
+    ('Ибрагимов Тимур Рафаэлевич', 'exec3', 't.ibragimov@tattelecom.local', 'executor', 1),
+    ('Валиев Рамиль Наилевич', 'exec4', 'r.valiev@tattelecom.local', 'executor', 4);
 
 -- 3. Главный объект — Поручения (представлены все 4 обязательных статуса: New, InProgress, Closed, Cancelled)
 INSERT INTO assignments (
-    id,
     number,
     title,
     description,
     department_id,
     status,
+    urgent,
+    deadline,
     created_at,
+    started_at,
+    closed_at,
     created_by_user_id,
     assignee_user_id
 ) VALUES
     (
-        1,
         'ПОР-2026-0001',
         'Проверить оптическую линию на узле доступа',
         'Выполнить диагностику затухания сигнала после плановых работ и приложить сводку',
         1,
         'New',
+        true,
+        '2026-11-03 17:00:00+03',
         '2026-11-01 09:15:00+03',
+        NULL,
+        NULL,
         1,
         NULL
     ),
     (
-        2,
         'ПОР-2026-0002',
         'Подготовить сводку по ночным инцидентам',
         'Собрать данные из системы мониторинга за смену и передать руководителю ЕЦУиМС',
         3,
         'InProgress',
+        false,
+        '2026-11-04 17:00:00+03',
         '2026-11-02 10:30:00+03',
+        '2026-11-02 11:10:00+03',
+        NULL,
         1,
         2
     ),
     (
-        3,
         'ПОР-2026-0003',
         'Согласовать окно плановых работ на магистрали',
         'Подготовить график переключения каналов транспортной сети без прерывания сервиса',
         2,
         'Closed',
+        false,
+        '2026-11-06 17:00:00+03',
         '2026-11-03 14:20:00+03',
+        '2026-11-03 15:00:00+03',
+        '2026-11-04 12:40:00+03',
         1,
         3
     ),
     (
-        4,
         'ПОР-2026-0004',
         'Выездная проверка резервного питания базового узла',
         'Проверить ёмкость аккумуляторных батарей и работу дизель-генератора на узле связи',
         4,
         'Cancelled',
+        false,
+        '2026-11-07 17:00:00+03',
         '2026-11-04 16:45:00+03',
-        4,
+        NULL,
+        NULL,
+        1,
         NULL
     ),
     (
-        5,
         'ПОР-2026-0005',
         'Проверить резервный канал связи на узле Б',
         'После грозы наблюдается затухание сигнала на резервной линии транспортной сети',
         2,
         'New',
+        true,
+        '2026-11-07 12:00:00+03',
         '2026-11-05 11:00:00+03',
+        NULL,
+        NULL,
         1,
         NULL
     );
 
-SELECT setval(pg_get_serial_sequence('assignments', 'id'), (SELECT MAX(id) FROM assignments));
+-- 4. Начальные записи журнала смены статусов
+INSERT INTO status_log (assignment_id, user_id, old_status, new_status, changed_at) VALUES
+    (1, 1, NULL, 'New', '2026-11-01 09:15:00+03'),
+    (2, 1, NULL, 'New', '2026-11-02 10:30:00+03'),
+    (2, 2, 'New', 'InProgress', '2026-11-02 11:10:00+03'),
+    (3, 1, NULL, 'New', '2026-11-03 14:20:00+03'),
+    (3, 3, 'New', 'InProgress', '2026-11-03 15:00:00+03'),
+    (3, 3, 'InProgress', 'Closed', '2026-11-04 12:40:00+03'),
+    (4, 1, NULL, 'New', '2026-11-04 16:45:00+03'),
+    (4, 1, 'New', 'Cancelled', '2026-11-04 17:20:00+03'),
+    (5, 1, NULL, 'New', '2026-11-05 11:00:00+03');

@@ -10,14 +10,10 @@ namespace backend.Controllers;
 public class AssignmentsController : ControllerBase
 {
     private readonly IAssignmentService _assignmentService;
-    private readonly ILogger<AssignmentsController> _logger;
 
-    public AssignmentsController(
-        IAssignmentService assignmentService,
-        ILogger<AssignmentsController> logger)
+    public AssignmentsController(IAssignmentService assignmentService)
     {
         _assignmentService = assignmentService;
-        _logger = logger;
     }
 
     [HttpGet]
@@ -44,53 +40,45 @@ public class AssignmentsController : ControllerBase
     }
 
     [HttpPost]
-    public ActionResult<AssignmentResponse> Create([FromBody] CreateAssignmentRequest? request)
+    public ActionResult<AssignmentResponse> Create([FromBody] CreateAssignmentRequest request)
     {
-        var departmentId = request?.ResolvedDepartmentId ?? 0;
-
-        try
+        var currentUserId = ResolveCurrentUserId();
+        var result = _assignmentService.Create(request, currentUserId);
+        if (!result.IsSuccess)
         {
-            var result = _assignmentService.Create(request);
-            if (!result.IsSuccess)
-            {
-                return ValidationProblem(new ValidationProblemDetails(
-                    result.ValidationErrors ?? new Dictionary<string, string[]>())
-                {
-                    Status = StatusCodes.Status400BadRequest,
-                    Title = "Ошибка проверки полей",
-                    Detail = result.ErrorMessage
-                });
-            }
-
-            var created = result.Data!;
-            return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+            return ToErrorActionResult(result);
         }
-        catch (Exception ex)
-        {
-            _logger.LogError(
-                "CreateAssignment failed; departmentId={DepartmentId}; error={ErrorType}",
-                departmentId,
-                ex.GetType().Name);
 
-            return Problem(
-                title: "Сервер не смог обработать запрос",
-                detail: "Неожиданный сбой при создании записи.",
-                statusCode: StatusCodes.Status500InternalServerError);
-        }
+        var created = result.Data!;
+        return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
     }
 
     [HttpPatch("{id:int}/assignee")]
-    public ActionResult<AssignmentResponse> AssignAssignee(int id, [FromBody] AssignAssigneeRequest? request)
+    public ActionResult<AssignmentResponse> AssignAssignee(int id, [FromBody] AssignAssigneeRequest request)
     {
-        var result = _assignmentService.AssignUser(id, request);
+        var currentUserId = ResolveCurrentUserId();
+        var result = _assignmentService.AssignUser(id, request, currentUserId);
         return ToActionResult(result);
     }
 
     [HttpPatch("{id:int}/status")]
-    public ActionResult<AssignmentResponse> ChangeStatus(int id, [FromBody] ChangeStatusRequest? request)
+    public ActionResult<AssignmentResponse> ChangeStatus(int id, [FromBody] ChangeStatusRequest request)
     {
-        var result = _assignmentService.ChangeStatus(id, request);
+        var currentUserId = ResolveCurrentUserId();
+        var result = _assignmentService.ChangeStatus(id, request, currentUserId);
         return ToActionResult(result);
+    }
+
+    private int? ResolveCurrentUserId()
+    {
+        if (Request.Headers.TryGetValue("X-User-Id", out var headerVal) &&
+            int.TryParse(headerVal.FirstOrDefault(), out var userId) &&
+            userId > 0)
+        {
+            return userId;
+        }
+
+        return null;
     }
 
     private ActionResult<AssignmentResponse> ToActionResult(ServiceResult<AssignmentResponse> result)
@@ -100,6 +88,11 @@ public class AssignmentsController : ControllerBase
             return Ok(result.Data);
         }
 
+        return ToErrorActionResult(result);
+    }
+
+    private ActionResult<AssignmentResponse> ToErrorActionResult(ServiceResult<AssignmentResponse> result)
+    {
         return result.ErrorType switch
         {
             OperationErrorType.Validation => ValidationProblem(new ValidationProblemDetails(

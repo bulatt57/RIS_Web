@@ -1,7 +1,7 @@
 import { mockGetTickets, mockCreateTicket } from './mockTickets.js'
 
-// Единый переключатель источника данных (true — mock, false — реальный fetch к API)
-export const USE_MOCK = true
+// Issue #7 (1.7): источник данных управляется через переменную окружения VITE_USE_MOCK (без хардкода true)
+export const USE_MOCK = String(import.meta.env.VITE_USE_MOCK ?? 'false').toLowerCase() === 'true'
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
 
@@ -9,6 +9,10 @@ function createHttpError(status) {
   let message = `Ошибка запроса (${status})`
   if (status === 400) {
     message = 'Проверьте поля'
+  } else if (status === 404) {
+    message = 'Запись не найдена'
+  } else if (status === 409) {
+    message = 'Действие недоступно для текущего статуса поручения'
   } else if (status >= 500) {
     message = 'Сервер не смог обработать запрос'
   }

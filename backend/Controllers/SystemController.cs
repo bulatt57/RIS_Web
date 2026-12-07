@@ -1,4 +1,5 @@
 using backend.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace backend.Controllers;
@@ -15,12 +16,20 @@ public class SystemController : ControllerBase
         _environment = environment;
     }
 
+    /// <summary>
+    /// Публичная проверка живости процесса (ЛР7: возвращает 200 OK без тела заявки).
+    /// </summary>
+    [AllowAnonymous]
     [HttpGet("/health")]
     public IActionResult GetHealth()
     {
         return Ok("Healthy");
     }
 
+    /// <summary>
+    /// Защищённые сведения о приложении и среде (Issue #14 / 3.2: требует авторизации).
+    /// </summary>
+    [Authorize]
     [HttpGet("/info")]
     public IActionResult GetInfo()
     {

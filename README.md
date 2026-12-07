@@ -8,9 +8,7 @@
 
 ---
 
-## Подключение Backend к PostgreSQL через EF Core (ЛР10)
-
-В ЛР10 сервер `ASP.NET Core` переведён с хранения в оперативной памяти на работу с СУБД `PostgreSQL` через `Entity Framework Core` (`AppDbContext` и миграция `InitialCreate`).
+## Подключение Backend к PostgreSQL через EF Core (ЛР7–ЛР10)
 
 ### 1. Настройка строки подключения через `dotnet user-secrets` (пароль не хранится в Git)
 
@@ -20,7 +18,7 @@ dotnet user-secrets init
 dotnet user-secrets set "ConnectionStrings:Default"   "Host=localhost;Port=5432;Database=course_assignments;Username=postgres;Password=ВАШ_ПАРОЛЬ"
 ```
 
-Шаблон без секрета сохранён в `backend/appsettings.example.json`.
+Шаблон конфигурации без секретов: `backend/appsettings.example.json`.
 
 ### 2. Применение миграций EF Core и запуск сервера
 
@@ -31,25 +29,29 @@ dotnet ef database update
 dotnet run
 ```
 
-*(При запуске `dotnet run` сервер также автоматически проверяет применение миграций и при пустой БД заполняет стартовые справочники `departments`, `users` и начальные поручения `assignments`).*
-
 - **Базовый адрес API:** `http://localhost:5000`
 - **Swagger UI:** `http://localhost:5000/swagger`
-- **Маршруты главного объекта (`Assignments` / Поручения в PostgreSQL):**
-  - `POST /api/assignments` — `201 Created`, сохраняет запись в таблицу `assignments` БД PostgreSQL
-  - `GET /api/assignments` — `200 OK`, читает список из БД PostgreSQL
-  - `GET /api/assignments/{id}` — `200 OK` или `404 Not Found` (из БД PostgreSQL)
-  - `PATCH /api/assignments/{id}/assignee` — `200 OK`, сохраняет `assignee_user_id` в БД
-  - `PATCH /api/assignments/{id}/status` — `200 OK` или `409 Conflict` (если `InProgress` без исполнителя), сохраняет `status` в БД
+- **Проверка живости (`GET /health`):** `http://localhost:5000/health` (публичный маршрут, `200 OK`)
+- **Сведения о сервисе (`GET /info`):** `http://localhost:5000/info` (требует заголовок `X-Api-Key: taskcontrol-dev-key`)
+- **Маршруты REST API:**
+  - `POST /api/assignments` — создать поручение (`201 Created` / `400 Bad Request`)
+  - `GET /api/assignments` — получить список поручений (`200 OK`, отсортирован по `created_at DESC`)
+  - `GET /api/assignments/{id}` — получить поручение с журналом статусов (`200 OK` / `404 Not Found`)
+  - `PATCH /api/assignments/{id}/assignee` — назначить исполнителя (`200 OK` / `400` / `404` / `409`)
+  - `PATCH /api/assignments/{id}/status` — сменить статус (`200 OK` / `400` / `404` / `409 Conflict`)
+  - `GET /api/departments`, `GET /api/departments/{id}` — справочник подразделений ЕЦУиМС
+  - `GET /api/users?role=executor&departmentId=1`, `GET /api/users/{id}` — справочник пользователей
 
 ---
 
 ## База данных PostgreSQL и SQL-скрипты (ЛР9)
 
-В папке `db/` расположены SQL-скрипты реляционной схемы в 3НФ:
-- `db/schema.sql` — таблицы `departments`, `users`, `assignments`, `PK`, `FK`, `CHECK` и индексы;
-- `db/seed.sql` — начальные данные;
-- `db/queries.sql` — запросы с фильтрацией, сортировкой, `JOIN` и `GROUP BY`.
+```bash
+createdb course_assignments
+psql -d course_assignments -f db/schema.sql
+psql -d course_assignments -f db/seed.sql
+psql -d course_assignments -f db/queries.sql
+```
 
 ---
 
@@ -62,47 +64,4 @@ npm install
 npm run dev
 ```
 
-Открыть адрес Vite, обычно `http://localhost:5173`.
-
----
-
-## Дерево файлов репозитория
-
-```text
-RIS_Web/
-├── README.md                                           ← инструкции по EF Core (ЛР10), SQL (ЛР9), API и Vue
-├── .gitignore                                          ← исключения Git (node_modules/, .env, **/bin/, **/obj/, локальные секреты)
-├── backend/
-│   ├── backend.csproj                                  ← пакеты Npgsql.EntityFrameworkCore.PostgreSQL и Design
-│   ├── Program.cs                                      ← регистрация AppDbContext по ключу ConnectionStrings:Default
-│   ├── appsettings.json                                ← без пароля (секрет задаётся через user-secrets)
-│   ├── appsettings.example.json                        ← пример конфигурации подключения без реального пароля
-│   ├── Data/
-│   │   ├── AppDbContext.cs                             ← DbContext (Departments, Users, Assignments и Fluent API под schema.sql)
-│   │   └── DbSeeder.cs                                 ← начальное заполнение справочников, если база пуста
-│   ├── Models/
-│   │   ├── Department.cs                               ← модель подразделения (departments)
-│   │   ├── User.cs                                     ← модель пользователя (users)
-│   │   └── Assignment.cs                               ← модель поручения (assignments)
-│   ├── Migrations/
-│   │   ├── 20261113180000_InitialCreate.cs             ← миграция создания таблиц, ключей, CHECK и индексов
-│   │   ├── 20261113180000_InitialCreate.Designer.cs
-│   │   └── AppDbContextModelSnapshot.cs
-│   ├── Controllers/
-│   │   ├── SystemController.cs
-│   │   └── AssignmentsController.cs
-│   ├── Dtos/
-│   └── Services/
-│       ├── IAssignmentService.cs
-│       └── AssignmentService.cs                        ← сервис переведён с памяти на AppDbContext (EF Core)
-├── db/
-│   ├── schema.sql
-│   ├── seed.sql
-│   └── queries.sql
-├── docs/
-│   ├── api-collection/
-│   └── reports/
-│       ├── lab-02.md .. lab-09.md
-│       └── lab-10.md                                   ← отчёт по ЛР10 (EF Core, миграции и рестарт-тест)
-└── frontend/
-```
+Открыть адрес Vite: `http://localhost:5173`. Переключение источника данных выполняется через переменную `VITE_USE_MOCK` в `frontend/.env` (`false` — реальный сервер, `true` — учебный mock).

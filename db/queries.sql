@@ -1,12 +1,15 @@
--- Лабораторная работа №9: Обязательные SQL-запросы (queries.sql)
+-- Лабораторная работа №9 (доработка): Обязательные SQL-запросы (queries.sql)
 
 -- ============================================================================
 -- 6.1. Фильтр и сортировка: выборка поручений в статусе 'New' по убыванию даты создания
+-- Использует индексы assignments_status_idx и assignments_created_at_idx
 -- ============================================================================
 SELECT
     number,
     title,
     status,
+    urgent,
+    deadline,
     created_at
 FROM assignments
 WHERE status = 'New'
@@ -23,6 +26,8 @@ SELECT
     u_creator.full_name AS created_by,
     COALESCE(u_assignee.full_name, 'Не назначен') AS assignee_name,
     a.status,
+    a.urgent,
+    a.deadline,
     a.created_at
 FROM assignments AS a
 JOIN departments AS d ON d.id = a.department_id

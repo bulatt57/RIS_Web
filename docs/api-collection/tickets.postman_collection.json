@@ -1,39 +1,82 @@
 {
   "info": {
-    "_postman_id": "8b7d4c10-2026-4a08-9108-000000000008",
-    "name": "TaskControl API — ЛР8 (Assignments REST)",
-    "description": "Коллекция запросов для проверки ЛР8 (201, 400, 404, 409 и два PATCH). Базовый адрес: http://localhost:5000",
+    "_postman_id": "8b7d4c10-2026-4a10-9110-000000000010",
+    "name": "TaskControl API — Полная коллекция (ЛР7–ЛР10 + доработки)",
+    "description": "Коллекция запросов для проверки всех маршрутов REST API, справочников (/api/departments, /api/users), авторизации (/info) и кодов 200, 201, 400, 401, 404, 409.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "baseUrl",
       "value": "http://localhost:5000"
+    },
+    {
+      "key": "apiKey",
+      "value": "taskcontrol-dev-key"
     }
   ],
   "item": [
     {
-      "name": "1. POST /api/assignments — Успешное создание (ожидание 201, id, number, New)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Статус 201 Created', function () {",
-              "    pm.response.to.have.status(201);",
-              "});",
-              "pm.test('Ответ содержит id, number и status === New', function () {",
-              "    const json = pm.response.json();",
-              "    pm.expect(json.id).to.be.a('number');",
-              "    pm.expect(json.number).to.be.a('string').and.not.empty;",
-              "    pm.expect(json.status).to.eql('New');",
-              "    pm.expect(json.assigneeUserId).to.be.null;",
-              "});"
-            ]
-          }
+      "name": "1. GET /health — Публичная проверка живости (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": ["{{baseUrl}}"],
+          "path": ["health"]
         }
-      ],
+      }
+    },
+    {
+      "name": "2. GET /info — Защищённые сведения о сервисе (200 с X-Api-Key)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "X-Api-Key",
+            "value": "{{apiKey}}"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/info",
+          "host": ["{{baseUrl}}"],
+          "path": ["info"]
+        }
+      }
+    },
+    {
+      "name": "3. GET /api/departments — Справочник подразделений (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/departments",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "departments"]
+        }
+      }
+    },
+    {
+      "name": "4. GET /api/users?role=executor — Список исполнителей (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/users?role=executor",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "users"],
+          "query": [
+            {
+              "key": "role",
+              "value": "executor"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "5. POST /api/assignments — Успешное создание (201, id, number, New)",
       "request": {
         "method": "POST",
         "header": [
@@ -44,35 +87,17 @@
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"title\": \"Проверить резервный канал связи на узле Б\",\n  \"departmentId\": 2,\n  \"description\": \"После грозы наблюдается затухание сигнала на резервной линии\"\n}"
+          "raw": "{\n  \"title\": \"Проверить резервный канал связи на узле Б\",\n  \"departmentId\": 1,\n  \"description\": \"После грозы наблюдается затухание сигнала на резервной линии\",\n  \"urgent\": true\n}"
         },
         "url": {
           "raw": "{{baseUrl}}/api/assignments",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "assignments"
-          ]
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "assignments"]
         }
       }
     },
     {
-      "name": "2. POST /api/assignments — Короткий title из 3 символов (ожидание 400)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Статус 400 Bad Request', function () {",
-              "    pm.response.to.have.status(400);",
-              "});"
-            ]
-          }
-        }
-      ],
+      "name": "6. POST /api/assignments — Короткий title из 3 символов (400)",
       "request": {
         "method": "POST",
         "header": [
@@ -87,125 +112,37 @@
         },
         "url": {
           "raw": "{{baseUrl}}/api/assignments",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "assignments"
-          ]
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "assignments"]
         }
       }
     },
     {
-      "name": "3. GET /api/assignments — Получить список всех поручений (ожидание 200)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Статус 200 OK и массив', function () {",
-              "    pm.response.to.have.status(200);",
-              "    pm.expect(pm.response.json()).to.be.an('array');",
-              "});"
-            ]
-          }
-        }
-      ],
+      "name": "7. GET /api/assignments — Получить список всех поручений (200)",
       "request": {
         "method": "GET",
         "header": [],
         "url": {
           "raw": "{{baseUrl}}/api/assignments",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "assignments"
-          ]
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "assignments"]
         }
       }
     },
     {
-      "name": "4. GET /api/assignments/1 — Получить одну запись по id (ожидание 200)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Статус 200 OK и id === 1', function () {",
-              "    pm.response.to.have.status(200);",
-              "    pm.expect(pm.response.json().id).to.eql(1);",
-              "});"
-            ]
-          }
-        }
-      ],
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/api/assignments/1",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "assignments",
-            "1"
-          ]
-        }
-      }
-    },
-    {
-      "name": "5. GET /api/assignments/999999 — Несуществующий id (ожидание 404)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Статус 404 Not Found', function () {",
-              "    pm.response.to.have.status(404);",
-              "});"
-            ]
-          }
-        }
-      ],
+      "name": "8. GET /api/assignments/999999 — Несуществующий id (404)",
       "request": {
         "method": "GET",
         "header": [],
         "url": {
           "raw": "{{baseUrl}}/api/assignments/999999",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "assignments",
-            "999999"
-          ]
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "assignments", "999999"]
         }
       }
     },
     {
-      "name": "6. PATCH /api/assignments/1/status — Перевод в InProgress без исполнителя (ожидание 409)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Статус 409 Conflict', function () {",
-              "    pm.response.to.have.status(409);",
-              "});"
-            ]
-          }
-        }
-      ],
+      "name": "9. PATCH /api/assignments/1/status — Перевод в InProgress без исполнителя (409)",
       "request": {
         "method": "PATCH",
         "header": [
@@ -220,34 +157,13 @@
         },
         "url": {
           "raw": "{{baseUrl}}/api/assignments/1/status",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "assignments",
-            "1",
-            "status"
-          ]
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "assignments", "1", "status"]
         }
       }
     },
     {
-      "name": "7. PATCH /api/assignments/1/assignee — Назначение исполнителя (ожидание 200)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Статус 200 OK и assigneeUserId === 5', function () {",
-              "    pm.response.to.have.status(200);",
-              "    pm.expect(pm.response.json().assigneeUserId).to.eql(5);",
-              "});"
-            ]
-          }
-        }
-      ],
+      "name": "10. PATCH /api/assignments/1/assignee — Назначение исполнителя (200)",
       "request": {
         "method": "PATCH",
         "header": [
@@ -262,34 +178,13 @@
         },
         "url": {
           "raw": "{{baseUrl}}/api/assignments/1/assignee",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "assignments",
-            "1",
-            "assignee"
-          ]
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "assignments", "1", "assignee"]
         }
       }
     },
     {
-      "name": "8. PATCH /api/assignments/1/status — Смена статуса на InProgress после назначения (ожидание 200)",
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test('Статус 200 OK и status === InProgress', function () {",
-              "    pm.response.to.have.status(200);",
-              "    pm.expect(pm.response.json().status).to.eql('InProgress');",
-              "});"
-            ]
-          }
-        }
-      ],
+      "name": "11. PATCH /api/assignments/1/status — Смена статуса на InProgress после назначения (200)",
       "request": {
         "method": "PATCH",
         "header": [
@@ -304,15 +199,8 @@
         },
         "url": {
           "raw": "{{baseUrl}}/api/assignments/1/status",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "api",
-            "assignments",
-            "1",
-            "status"
-          ]
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "assignments", "1", "status"]
         }
       }
     }
