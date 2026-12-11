@@ -8,19 +8,37 @@
 
 ---
 
-## Подключение Backend к PostgreSQL через EF Core (ЛР7–ЛР12)
+## Вход и разграничение прав (ЛР11)
 
-### 1. Настройка строки подключения через `dotnet user-secrets` (пароль не хранится в Git)
+- **Выбранный способ аутентификации:** **JWT** (`Microsoft.AspNetCore.Authentication.JwtBearer`), передаваемый в заголовке `Authorization: Bearer <token>`. Cookie-сессии не используются (два механизма не смешиваются).
+- **Хэширование паролей:** `Microsoft.AspNetCore.Identity.PasswordHasher<User>` (PBKDF2-HMAC-SHA512 с солью).
+- **Матрица ролей и прав доступа:** [docs/role-matrix.md](docs/role-matrix.md).
+
+### Учебные учётные записи (только учебный контур)
+
+| Email | Роль | Пароль |
+|-------|------|--------|
+| `r.salikhov@tattelecom.local` | `Manager` (руководитель: создаёт, назначает, закрывает, отменяет) | `Manager123!` |
+| `b.tukhbatullin@tattelecom.local` | `Executor` (исполнитель №1: двигает только свои поручения) | `Executor123!` |
+| `a.karimov@tattelecom.local` | `Executor` (исполнитель №2: проверка `403` на чужие записи) | `Executor123!` |
+| `a.zaripova@tattelecom.local` | `Viewer` (наблюдатель: только чтение) | `Viewer123!` |
+
+---
+
+## Запуск сервера Backend (ASP.NET Core + EF Core + PostgreSQL)
+
+### 1. Настройка секретов локально (`dotnet user-secrets`, в Git не попадают)
 
 ```bash
 cd backend
 dotnet user-secrets init
 dotnet user-secrets set "ConnectionStrings:Default"   "Host=localhost;Port=5432;Database=course_assignments;Username=postgres;Password=ВАШ_ПАРОЛЬ"
+dotnet user-secrets set "Jwt:SigningKey"   "ЗАДАЙТЕ_СЛУЧАЙНУЮ_СТРОКУ_ДЛИНОЙ_НЕ_МЕНЕЕ_32_СИМВОЛОВ"
 ```
 
 Шаблон конфигурации без секретов: `backend/appsettings.example.json`.
 
-### 2. Применение миграций EF Core и запуск сервера
+### 2. Миграции и запуск сервера
 
 ```bash
 cd backend
@@ -31,18 +49,15 @@ dotnet run
 
 - **Базовый адрес API:** `http://localhost:5000`
 - **Swagger UI:** `http://localhost:5000/swagger`
-- **Роли пользователей (синхронизированы с ТЗ):** `Manager` (руководитель), `Executor` (исполнитель), `Viewer` (наблюдатель).
-- **Маршруты REST API:**
-  - `POST /api/auth/login` — вход по email и паролю, выдача Bearer-токена
-  - `GET /health` — публичная проверка живости процесса (`200 OK`)
-  - `GET /info` — защищённые сведения о сервисе (`[Authorize(Roles = "Manager")]`)
-  - `GET /api/departments` — справочник подразделений ЕЦУиМС (`[Authorize]`)
-  - `GET /api/users` — список исполнителей (`[Authorize(Roles = "Manager")]`)
-  - `POST /api/assignments` — создать поручение (`Manager`, `201 Created` / `400 Bad Request`)
-  - `GET /api/assignments` — список поручений, отсортированный по `created_at DESC` (`200 OK`)
-  - `GET /api/assignments/{id}` — карточка поручения (`200 OK` / `404 Not Found`)
-  - `PATCH /api/assignments/{id}/assignee` — назначить исполнителя (`Manager`, `200 OK` / `400` / `404` / `409`)
-  - `PATCH /api/assignments/{id}/status` — сменить статус (`New`, `InProgress`, `Closed`, `Cancelled` с обязательным `cancelReason` при отмене)
+- **Основные маршруты:**
+  - `GET /health` — публичная проверка живости (`200 OK`)
+  - `GET /info` — защищённые сведения о сервисе (`Manager`, `200` / `401` / `403`)
+  - `POST /api/auth/login` — вход и получение JWT (`200` / `401`)
+  - `POST /api/assignments` — создать поручение (`Manager`, `201` / `400` / `401` / `403`)
+  - `GET /api/assignments`, `GET /api/assignments/{id}` — список и карточка (`Executor` видит только свои, чужая карточка → `403`)
+  - `PATCH /api/assignments/{id}/assignee` — назначить исполнителя (`Manager`, `200` / `401` / `403`)
+  - `PATCH /api/assignments/{id}/status` — изменить статус (`Executor` только свои → `200`, чужие → `403`)
+  - `GET /api/departments`, `GET /api/users` — справочники подразделений и исполнителей
 
 ---
 
@@ -57,7 +72,7 @@ psql -d course_assignments -f db/queries.sql
 
 ---
 
-## Запуск клиента Frontend (ЛР3–ЛР6 — Vue 3 + Vite)
+## Запуск клиента Frontend (Vue 3 + Vite)
 
 ```bash
 cd frontend
@@ -66,4 +81,4 @@ npm install
 npm run dev
 ```
 
-Открыть адрес Vite: `http://localhost:5173`. Переключение источника данных выполняется через переменную `VITE_USE_MOCK` в `frontend/.env` (`false` — реальный сервер, `true` — учебный mock).
+Открыть адрес Vite: `http://localhost:5173`, страница входа — `http://localhost:5173/login`.

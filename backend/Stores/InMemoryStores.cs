@@ -1,5 +1,5 @@
 using backend.Models;
-using backend.Security;
+using Microsoft.AspNetCore.Identity;
 
 namespace backend.Stores;
 
@@ -10,7 +10,7 @@ internal sealed class NoOpStoreTransaction : IStoreTransaction
 }
 
 /// <summary>
-/// InMemory-реализация IAssignmentStore для модульных тестов без PostgreSQL (Issue 4.1).
+/// InMemory-реализация IAssignmentStore для модульных тестов без PostgreSQL.
 /// </summary>
 public class InMemoryAssignmentStore : IAssignmentStore
 {
@@ -71,18 +71,31 @@ public class InMemoryAssignmentStore : IAssignmentStore
 }
 
 /// <summary>
-/// InMemory-реализация IUserStore для модульных тестов (Issue 4.1).
+/// InMemory-реализация IUserStore для модульных тестов.
 /// </summary>
 public class InMemoryUserStore : IUserStore
 {
-    private readonly List<User> _users =
-    [
-        new User { Id = 1, FullName = "Салихов Рустам Ильдарович", Email = "r.salikhov@tattelecom.local", Role = UserRoles.Manager, PasswordHash = PasswordHasher.Hash("manager123") },
-        new User { Id = 2, FullName = "Тухбатуллин Булат Айдарович", Email = "b.tukhbatullin@tattelecom.local", Role = UserRoles.Executor, PasswordHash = PasswordHasher.Hash("exec123") },
-        new User { Id = 3, FullName = "Каримов Айрат Маратович", Email = "a.karimov@tattelecom.local", Role = UserRoles.Executor, PasswordHash = PasswordHasher.Hash("exec123") },
-        new User { Id = 4, FullName = "Зарипова Алия Фаритовна", Email = "a.zaripova@tattelecom.local", Role = UserRoles.Viewer, PasswordHash = PasswordHasher.Hash("viewer123") },
-        new User { Id = 5, FullName = "Ибрагимов Тимур Рафаэлевич", Email = "t.ibragimov@tattelecom.local", Role = UserRoles.Executor, PasswordHash = PasswordHasher.Hash("exec123") }
-    ];
+    private readonly List<User> _users;
+
+    public InMemoryUserStore()
+    {
+        var hasher = new PasswordHasher<User>();
+        _users =
+        [
+            CreateUser(hasher, 1, "Салихов Рустам Ильдарович", "r.salikhov@tattelecom.local", UserRoles.Manager, "Manager123!"),
+            CreateUser(hasher, 2, "Тухбатуллин Булат Айдарович", "b.tukhbatullin@tattelecom.local", UserRoles.Executor, "Executor123!"),
+            CreateUser(hasher, 3, "Каримов Айрат Маратович", "a.karimov@tattelecom.local", UserRoles.Executor, "Executor123!"),
+            CreateUser(hasher, 4, "Зарипова Алия Фаритовна", "a.zaripova@tattelecom.local", UserRoles.Viewer, "Viewer123!"),
+            CreateUser(hasher, 5, "Ибрагимов Тимур Рафаэлевич", "t.ibragimov@tattelecom.local", UserRoles.Executor, "Executor123!")
+        ];
+    }
+
+    private static User CreateUser(IPasswordHasher<User> hasher, int id, string name, string email, string role, string pwd)
+    {
+        var u = new User { Id = id, FullName = name, Email = email, Role = role };
+        u.PasswordHash = hasher.HashPassword(u, pwd);
+        return u;
+    }
 
     public Task<User?> GetByIdAsync(int id, CancellationToken ct = default)
         => Task.FromResult(_users.FirstOrDefault(u => u.Id == id));

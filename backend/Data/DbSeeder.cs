@@ -1,12 +1,25 @@
 using backend.Models;
-using backend.Security;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace backend.Data;
 
 public static class DbSeeder
 {
-    public static async Task SeedIfEmptyAsync(AppDbContext db, CancellationToken ct = default)
+    // Учебные учётные записи для демонстрации ролей Manager, Executor, Viewer (только учебный контур)
+    private static readonly (string FullName, string Email, string Role, string DemoPassword)[] SeedUsers =
+    [
+        ("Салихов Рустам Ильдарович", "r.salikhov@tattelecom.local", UserRoles.Manager, "Manager123!"),
+        ("Тухбатуллин Булат Айдарович", "b.tukhbatullin@tattelecom.local", UserRoles.Executor, "Executor123!"),
+        ("Каримов Айрат Маратович", "a.karimov@tattelecom.local", UserRoles.Executor, "Executor123!"),
+        ("Зарипова Алия Фаритовна", "a.zaripova@tattelecom.local", UserRoles.Viewer, "Viewer123!"),
+        ("Ибрагимов Тимур Рафаэлевич", "t.ibragimov@tattelecom.local", UserRoles.Executor, "Executor123!")
+    ];
+
+    public static async Task SeedIfEmptyAsync(
+        AppDbContext db,
+        IPasswordHasher<User> passwordHasher,
+        CancellationToken ct = default)
     {
         if (!await db.Departments.AnyAsync(ct))
         {
@@ -21,44 +34,39 @@ public static class DbSeeder
 
         if (!await db.Users.AnyAsync(ct))
         {
-            db.Users.AddRange(
-                new User
+            foreach (var (fullName, email, role, demoPassword) in SeedUsers)
+            {
+                var user = new User
                 {
-                    FullName = "Салихов Рустам Ильдарович",
-                    Email = "r.salikhov@tattelecom.local",
-                    Role = UserRoles.Manager,
-                    PasswordHash = PasswordHasher.Hash("manager123")
-                },
-                new User
-                {
-                    FullName = "Тухбатуллин Булат Айдарович",
-                    Email = "b.tukhbatullin@tattelecom.local",
-                    Role = UserRoles.Executor,
-                    PasswordHash = PasswordHasher.Hash("exec123")
-                },
-                new User
-                {
-                    FullName = "Каримов Айрат Маратович",
-                    Email = "a.karimov@tattelecom.local",
-                    Role = UserRoles.Executor,
-                    PasswordHash = PasswordHasher.Hash("exec123")
-                },
-                new User
-                {
-                    FullName = "Зарипова Алия Фаритовна",
-                    Email = "a.zaripova@tattelecom.local",
-                    Role = UserRoles.Viewer,
-                    PasswordHash = PasswordHasher.Hash("viewer123")
-                },
-                new User
-                {
-                    FullName = "Ибрагимов Тимур Рафаэлевич",
-                    Email = "t.ibragimov@tattelecom.local",
-                    Role = UserRoles.Executor,
-                    PasswordHash = PasswordHasher.Hash("exec123")
-                }
-            );
+                    FullName = fullName,
+                    Email = email,
+                    Role = role
+                };
+                user.PasswordHash = passwordHasher.HashPassword(user, demoPassword);
+                db.Users.Add(user);
+            }
+
             await db.SaveChangesAsync(ct);
+        }
+        else
+        {
+            // Если в базе остались учебные записи со старым или пустым форматом хеша, переводим их на ASP.NET Identity hash
+            var existingUsers = await db.Users.ToListAsync(ct);
+            var changed = false;
+            foreach (var (_, email, _, demoPassword) in SeedUsers)
+            {
+                var existing = existingUsers.FirstOrDefault(u => u.Email.Equals(email, StringComparison.OrdinalIgnoreCase));
+                if (existing is not null && !existing.PasswordHash.StartsWith("AQAAAA", StringComparison.Ordinal))
+                {
+                    existing.PasswordHash = passwordHasher.HashPassword(existing, demoPassword);
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                await db.SaveChangesAsync(ct);
+            }
         }
 
         if (!await db.Assignments.AnyAsync(ct))

@@ -1,62 +1,45 @@
 import { mockGetTickets, mockCreateTicket } from './mockTickets.js'
+import { getAuthHeaders, login as authLogin, logout as authLogout } from '../services/authService.js'
 
-// Issue 1.7: источник данных определяется переменной окружения VITE_USE_MOCK (без хардкода true)
+// Источник данных управляется через переменную окружения VITE_USE_MOCK (без хардкода true)
 export const USE_MOCK = String(import.meta.env.VITE_USE_MOCK ?? 'false').toLowerCase() === 'true'
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
 
-export function getAuthToken() {
-  return localStorage.getItem('taskcontrol_token') || 'dev-manager'
-}
+export { authLogin as loginUser, authLogout as logoutUser }
 
-export function setAuthSession(token, user) {
-  localStorage.setItem('taskcontrol_token', token)
-  if (user) {
-    localStorage.setItem('taskcontrol_user', JSON.stringify(user))
-  }
-}
-
-function authHeaders(extra = {}) {
-  return {
-    Authorization: `Bearer ${getAuthToken()}`,
-    ...extra
-  }
-}
-
-function createHttpError(status) {
-  let message = `Ошибка запроса (${status})`
-  if (status === 400) {
+function createHttpError(status, detail) {
+  let message = detail || `Ошибка запроса (${status})`
+  if (status === 400 && !detail) {
     message = 'Проверьте поля'
   } else if (status === 401) {
-    message = 'Требуется авторизация'
+    message = 'Требуется вход в систему (401 Unauthorized)'
   } else if (status === 403) {
-    message = 'Недостаточно прав для выполнения операции'
+    message = detail || 'Недостаточно прав для выполнения операции (403 Forbidden)'
   } else if (status === 404) {
-    message = 'Запись не найдена'
+    message = 'Запись не найдена (404 Not Found)'
   } else if (status === 409) {
-    message = 'Действие недоступно для текущего статуса поручения'
+    message = detail || 'Действие недоступно для текущего статуса поручения (409 Conflict)'
   } else if (status >= 500) {
-    message = 'Сервер не смог обработать запрос'
+    message = 'Сервер не смог обработать запрос (500)'
   }
   const error = new Error(message)
   error.status = status
   return error
 }
 
-export async function loginUser(email, password) {
-  const response = await fetch(`${baseUrl}/api/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password })
-  })
-
+async function handleResponse(response) {
   if (!response.ok) {
-    throw createHttpError(response.status)
+    let detail = ''
+    try {
+      const problem = await response.json()
+      detail = problem?.detail || problem?.title || ''
+    } catch {
+      detail = ''
+    }
+    throw createHttpError(response.status, detail)
   }
-
-  const data = await response.json()
-  setAuthSession(data.accessToken, data.user)
-  return data
+  return await response.json()
 }
 
 export async function getDepartments() {
@@ -70,14 +53,9 @@ export async function getDepartments() {
   }
 
   const response = await fetch(`${baseUrl}/api/departments`, {
-    headers: authHeaders()
+    headers: getAuthHeaders()
   })
-
-  if (!response.ok) {
-    throw createHttpError(response.status)
-  }
-
-  return await response.json()
+  return await handleResponse(response)
 }
 
 export async function getExecutors() {
@@ -90,14 +68,9 @@ export async function getExecutors() {
   }
 
   const response = await fetch(`${baseUrl}/api/users`, {
-    headers: authHeaders()
+    headers: getAuthHeaders()
   })
-
-  if (!response.ok) {
-    throw createHttpError(response.status)
-  }
-
-  return await response.json()
+  return await handleResponse(response)
 }
 
 export async function getTickets() {
@@ -112,7 +85,7 @@ export async function getTickets() {
   let response
   try {
     response = await fetch(`${baseUrl}/api/assignments`, {
-      headers: authHeaders()
+      headers: getAuthHeaders()
     })
   } catch {
     const networkError = new Error('Нет связи с сервером')
@@ -120,11 +93,7 @@ export async function getTickets() {
     throw networkError
   }
 
-  if (!response.ok) {
-    throw createHttpError(response.status)
-  }
-
-  return await response.json()
+  return await handleResponse(response)
 }
 
 export async function createTicket(body) {
@@ -140,7 +109,7 @@ export async function createTicket(body) {
   try {
     response = await fetch(`${baseUrl}/api/assignments`, {
       method: 'POST',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(body)
     })
   } catch {
@@ -149,9 +118,24 @@ export async function createTicket(body) {
     throw networkError
   }
 
-  if (!response.ok) {
-    throw createHttpError(response.status)
-  }
+  return await handleResponse(response)
+}
 
-  return await response.json()
+export async function assignTicket(id, assigneeUserId) {
+  const response = await fetch(`${baseUrl}/api/assignments/${id}/assignee`, {
+    method: 'PATCH',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ assigneeUserId })
+  })
+  return await handleResponse(response)
+}
+
+export async function changeTicketStatus(id, status, cancelReason = null) {
+  const payload = cancelReason ? { status, cancelReason } : { status }
+  const response = await fetch(`${baseUrl}/api/assignments/${id}/status`, {
+    method: 'PATCH',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload)
+  })
+  return await handleResponse(response)
 }

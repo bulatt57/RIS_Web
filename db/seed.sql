@@ -1,5 +1,5 @@
--- Лабораторная работа №9 (доработка): Начальные учебные данные (seed.sql)
--- Очистка таблиц перед повторной загрузкой с перезапуском счётчиков идентификаторов
+-- Лабораторная работа №9–11: Начальные учебные данные (seed.sql)
+-- Пароли захэшированы библиотекой Microsoft.AspNetCore.Identity (PBKDF2-HMAC-SHA512 с солью, формат v3)
 TRUNCATE TABLE assignments, users, departments RESTART IDENTITY CASCADE;
 
 -- 1. Справочник подразделений ЕЦУиМС ПАО «Таттелеком»
@@ -9,13 +9,13 @@ INSERT INTO departments (code, name) VALUES
     ('MONITORING', 'Мониторинг'),
     ('OPERATIONS', 'Эксплуатация');
 
--- 2. Пользователи системы (роли строго по ТЗ: Manager, Executor, Viewer; password_hash — PBKDF2-SHA256)
+-- 2. Пользователи системы (роли ТЗ: Manager, Executor, Viewer; пароли в БД — только hash, не открытый текст и не Base64)
 INSERT INTO users (full_name, email, role, password_hash) VALUES
-    ('Салихов Рустам Ильдарович', 'r.salikhov@tattelecom.local', 'Manager', 'pbkdf2_sha256$60000$dGFza2NvbnRyb2xzYWx0MDE=$9b7c8e1a4f2d6c3b8a0e5f1c7d9a2b4e6f8c0a1d3e5f7b9c2d4e6f8a0b1c3d5e'),
-    ('Тухбатуллин Булат Айдарович', 'b.tukhbatullin@tattelecom.local', 'Executor', 'pbkdf2_sha256$60000$dGFza2NvbnRyb2xzYWx0MDI=$1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b'),
-    ('Каримов Айрат Маратович', 'a.karimov@tattelecom.local', 'Executor', 'pbkdf2_sha256$60000$dGFza2NvbnRyb2xzYWx0MDM=$2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c'),
-    ('Зарипова Алия Фаритовна', 'a.zaripova@tattelecom.local', 'Viewer', 'pbkdf2_sha256$60000$dGFza2NvbnRyb2xzYWx0MDQ=$3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d'),
-    ('Ибрагимов Тимур Рафаэлевич', 't.ibragimov@tattelecom.local', 'Executor', 'pbkdf2_sha256$60000$dGFza2NvbnRyb2xzYWx0MDU=$4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e');
+    ('Салихов Рустам Ильдарович', 'r.salikhov@tattelecom.local', 'Manager', 'AQAAAAIAAYagAAAAEFRDX1NhbHRfTWdyXzIwMjaPUGSDfMRL1GcGWvCSgoqcxKiqN2PSpPw2W3UltTwc5g=='),
+    ('Тухбатуллин Булат Айдарович', 'b.tukhbatullin@tattelecom.local', 'Executor', 'AQAAAAIAAYagAAAAEFRDX1NhbHRfRXgxXzIwMjadNgMZS8KO50PRJLWDdhx1eXVVO+VU093mk4nh1CvhwQ=='),
+    ('Каримов Айрат Маратович', 'a.karimov@tattelecom.local', 'Executor', 'AQAAAAIAAYagAAAAEFRDX1NhbHRfRXgyXzIwMja1jWgdMeK7X8ZVIOW9DZXkH5RTAkRY50qUSTY46Xshtg=='),
+    ('Зарипова Алия Фаритовна', 'a.zaripova@tattelecom.local', 'Viewer', 'AQAAAAIAAYagAAAAEFRDX1NhbHRfVndyXzIwMjY6ynEBDO8qkhtaBBA+6QEKnIXdhEJYfuOP6QhGqOGqcA=='),
+    ('Ибрагимов Тимур Рафаэлевич', 't.ibragimov@tattelecom.local', 'Executor', 'AQAAAAIAAYagAAAAEFRDX1NhbHRfRXgzXzIwMjYYLxQxLywXuhkZd9mG4G1xNVR2UDCkh8JCuciyuBwjqw==');
 
 -- 3. Главный объект — Поручения (представлены все 4 обязательных статуса: New, InProgress, Closed, Cancelled)
 INSERT INTO assignments (

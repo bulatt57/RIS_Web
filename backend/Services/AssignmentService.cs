@@ -16,18 +16,44 @@ public class AssignmentService(IAssignmentStore store, IUserStore users) : IAssi
 
     public string GetApplicationName() => "TaskControl (ПАО «Таттелеком» — ЕЦУиМС)";
 
-    public string GetLabStageNote() => "ЛР7–ЛР12: REST API + PostgreSQL (EF Core, Store, строгая валидация, авторизация, CORS)";
+    public string GetLabStageNote() => "ЛР11: Вход и права (JWT, ASP.NET Identity PasswordHasher, проверка ролей и владельца записи)";
 
-    public async Task<IReadOnlyList<AssignmentResponse>> GetAllAsync(AssignmentFilter filter, CancellationToken ct = default)
+    public async Task<IReadOnlyList<AssignmentResponse>> GetAllAsync(
+        AssignmentFilter filter,
+        int currentUserId,
+        string currentUserRole,
+        CancellationToken ct = default)
     {
+        // По ТЗ и матрице ролей ЛР11 исполнитель видит только назначенные ему поручения
+        if (currentUserRole == UserRoles.Executor)
+        {
+            filter.AssigneeUserId = currentUserId;
+        }
+
         var items = await store.GetAllAsync(filter, ct);
         return items.Select(MapToResponse).ToList();
     }
 
-    public async Task<AssignmentResponse?> GetByIdAsync(int id, CancellationToken ct = default)
+    public async Task<ServiceResult<AssignmentResponse>> GetByIdAsync(
+        int id,
+        int currentUserId,
+        string currentUserRole,
+        CancellationToken ct = default)
     {
         var item = await store.GetByIdAsync(id, ct);
-        return item is null ? null : MapToResponse(item);
+        if (item is null)
+        {
+            return ServiceResult<AssignmentResponse>.NotFound($"Поручение с id={id} не существует.");
+        }
+
+        // Защита от доступа к чужому объекту (IDOR): исполнитель не может открыть чужую карточку
+        if (currentUserRole == UserRoles.Executor && item.AssigneeUserId != currentUserId)
+        {
+            return ServiceResult<AssignmentResponse>.Forbidden(
+                "Исполнитель может просматривать только поручения, назначенные именно ему.");
+        }
+
+        return ServiceResult<AssignmentResponse>.Success(MapToResponse(item));
     }
 
     public async Task<ServiceResult<AssignmentResponse>> CreateAsync(
@@ -35,7 +61,6 @@ public class AssignmentService(IAssignmentStore store, IUserStore users) : IAssi
         int createdByUserId,
         CancellationToken ct = default)
     {
-        // Issue 1.4: проверяем, что пользователь из аутентифицированной сессии существует и имеет роль Manager
         var creator = await users.GetByIdAsync(createdByUserId, ct);
         if (creator is null)
         {
@@ -48,8 +73,6 @@ public class AssignmentService(IAssignmentStore store, IUserStore users) : IAssi
                 $"Выдавать поручения может только руководитель (роль '{UserRoles.Manager}').");
         }
 
-        // Issue 5.3: строгая валидация полей выполняется через DataAnnotations;
-        // в сервисе остаются только бизнес-проверки существования ссылок в БД.
         if (!await store.DepartmentExistsAsync(request.DepartmentId, ct))
         {
             return ServiceResult<AssignmentResponse>.Validation(
@@ -74,7 +97,6 @@ public class AssignmentService(IAssignmentStore store, IUserStore users) : IAssi
             AssigneeUserId = null
         };
 
-        // Issue 1.5: создание поручения и присвоение номера ПОР-ГГГГ-NNNN обёрнуты в явную транзакцию
         await using var tx = await store.BeginTransactionAsync(ct);
         await store.AddAsync(created, ct);
         await store.SaveChangesAsync(ct);
@@ -129,6 +151,8 @@ public class AssignmentService(IAssignmentStore store, IUserStore users) : IAssi
     public async Task<ServiceResult<AssignmentResponse>> ChangeStatusAsync(
         int id,
         ChangeStatusRequest request,
+        int currentUserId,
+        string currentUserRole,
         CancellationToken ct = default)
     {
         var newStatus = request.Status.Trim();
@@ -148,13 +172,53 @@ public class AssignmentService(IAssignmentStore store, IUserStore users) : IAssi
             return ServiceResult<AssignmentResponse>.NotFound($"Поручение с id={id} не найдено.");
         }
 
+        // Проверка прав доступа и владельца записи (ЛР11, раздел 3.2 и матрица ролей)
+        if (currentUserRole == UserRoles.Viewer)
+        {
+            return ServiceResult<AssignmentResponse>.Forbidden(
+                "Наблюдатель (Viewer) имеет доступ только на чтение и не может менять статус поручений.");
+        }
+
+        if (currentUserRole == UserRoles.Executor)
+        {
+            // Ключевая проверка защиты от изменения чужой записи (IDOR -> 403 Forbidden)
+            if (item.AssigneeUserId != currentUserId)
+            {
+                return ServiceResult<AssignmentResponse>.Forbidden(
+                    "Исполнитель не может менять статус чужого или неназначенного поручения.");
+            }
+
+            if (newStatus == "Cancelled")
+            {
+                return ServiceResult<AssignmentResponse>.Forbidden(
+                    "Отменять поручение может только руководитель (Manager).");
+            }
+        }
+        else if (currentUserRole == UserRoles.Manager)
+        {
+            if (newStatus == "InProgress")
+            {
+                if (item.AssigneeUserId is null)
+                {
+                    return ServiceResult<AssignmentResponse>.Conflict(
+                        "Нельзя перевести поручение в статус InProgress, пока не назначен исполнитель (assigneeUserId).");
+                }
+
+                return ServiceResult<AssignmentResponse>.Forbidden(
+                    "Переводить поручение в статус InProgress может только назначенный исполнитель (Executor).");
+            }
+        }
+        else
+        {
+            return ServiceResult<AssignmentResponse>.Forbidden("Неизвестная роль пользователя.");
+        }
+
         if (item.Status is "Closed" or "Cancelled")
         {
             return ServiceResult<AssignmentResponse>.Conflict(
                 $"Поручение уже находится в конечном статусе '{item.Status}', обратные переходы запрещены.");
         }
 
-        // Issue 1.3 + правило процесса (ЛР8): lifecycle-поля и проверка исполнителя
         if (newStatus == "InProgress")
         {
             if (item.AssigneeUserId is null)

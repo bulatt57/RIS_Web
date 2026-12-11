@@ -21,42 +21,39 @@ public class AssignmentsController(IAssignmentService assignmentService) : Contr
         [FromQuery] int? assigneeUserId = null,
         CancellationToken ct = default)
     {
+        if (!TryGetCurrentUser(out var userId, out var role))
+        {
+            return Unauthorized();
+        }
+
         var filter = new AssignmentFilter
         {
             Status = status,
             DepartmentId = departmentId,
             AssigneeUserId = assigneeUserId
         };
-        return Ok(await assignmentService.GetAllAsync(filter, ct));
+        return Ok(await assignmentService.GetAllAsync(filter, userId, role, ct));
     }
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<AssignmentResponse>> GetById(int id, CancellationToken ct = default)
     {
-        var item = await assignmentService.GetByIdAsync(id, ct);
-        if (item is null)
+        if (!TryGetCurrentUser(out var userId, out var role))
         {
-            return NotFound(new ProblemDetails
-            {
-                Status = StatusCodes.Status404NotFound,
-                Title = "Запись не найдена",
-                Detail = $"Поручение с id={id} не существует."
-            });
+            return Unauthorized();
         }
 
-        return Ok(item);
+        var result = await assignmentService.GetByIdAsync(id, userId, role, ct);
+        return result.IsSuccess ? Ok(result.Data) : ToErrorResult(result);
     }
 
-    // Issue 1.4 & 4.2: createdByUserId извлекается только из HttpContext.User (ClaimTypes.NameIdentifier);
-    // лишний try/catch удалён, так как работает глобальный GlobalExceptionHandler.
     [HttpPost]
     [Authorize(Roles = UserRoles.Manager)]
     public async Task<ActionResult<AssignmentResponse>> Create(
         [FromBody] CreateAssignmentRequest request,
         CancellationToken ct = default)
     {
-        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (!int.TryParse(userIdClaim, out var userId))
+        if (!TryGetCurrentUser(out var userId, out _))
         {
             return Unauthorized();
         }
@@ -88,8 +85,21 @@ public class AssignmentsController(IAssignmentService assignmentService) : Contr
         [FromBody] ChangeStatusRequest request,
         CancellationToken ct = default)
     {
-        var result = await assignmentService.ChangeStatusAsync(id, request, ct);
+        if (!TryGetCurrentUser(out var userId, out var role))
+        {
+            return Unauthorized();
+        }
+
+        var result = await assignmentService.ChangeStatusAsync(id, request, userId, role, ct);
         return result.IsSuccess ? Ok(result.Data) : ToErrorResult(result);
+    }
+
+    private bool TryGetCurrentUser(out int userId, out string role)
+    {
+        userId = 0;
+        role = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+        var idStr = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return int.TryParse(idStr, out userId) && !string.IsNullOrEmpty(role);
     }
 
     private ActionResult<AssignmentResponse> ToErrorResult(ServiceResult<AssignmentResponse> result)

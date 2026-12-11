@@ -56,11 +56,30 @@ public interface IAssignmentService
 {
     string GetApplicationName();
     string GetLabStageNote();
-    Task<IReadOnlyList<AssignmentResponse>> GetAllAsync(AssignmentFilter filter, CancellationToken ct = default);
-    Task<AssignmentResponse?> GetByIdAsync(int id, CancellationToken ct = default);
-    Task<ServiceResult<AssignmentResponse>> CreateAsync(CreateAssignmentRequest request, int createdByUserId, CancellationToken ct = default);
-    Task<ServiceResult<AssignmentResponse>> AssignUserAsync(int id, AssignAssigneeRequest request, CancellationToken ct = default);
-    Task<ServiceResult<AssignmentResponse>> ChangeStatusAsync(int id, ChangeStatusRequest request, CancellationToken ct = default);
+    Task<IReadOnlyList<AssignmentResponse>> GetAllAsync(
+        AssignmentFilter filter,
+        int currentUserId,
+        string currentUserRole,
+        CancellationToken ct = default);
+    Task<ServiceResult<AssignmentResponse>> GetByIdAsync(
+        int id,
+        int currentUserId,
+        string currentUserRole,
+        CancellationToken ct = default);
+    Task<ServiceResult<AssignmentResponse>> CreateAsync(
+        CreateAssignmentRequest request,
+        int createdByUserId,
+        CancellationToken ct = default);
+    Task<ServiceResult<AssignmentResponse>> AssignUserAsync(
+        int id,
+        AssignAssigneeRequest request,
+        CancellationToken ct = default);
+    Task<ServiceResult<AssignmentResponse>> ChangeStatusAsync(
+        int id,
+        ChangeStatusRequest request,
+        int currentUserId,
+        string currentUserRole,
+        CancellationToken ct = default);
     Task<IReadOnlyList<DepartmentResponse>> GetAllDepartmentsAsync(CancellationToken ct = default);
     Task<IReadOnlyList<UserResponse>> GetExecutorsAsync(CancellationToken ct = default);
 }

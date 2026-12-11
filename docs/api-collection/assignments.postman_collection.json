@@ -1,287 +1,105 @@
 {
   "info": {
-    "_postman_id": "8b7d4c10-2026-4a12-9112-000000000012",
-    "name": "TaskControl API — Полная коллекция (исправления Issues #2-#21)",
-    "description": "Коллекция запросов для проверки всех маршрутов REST API, авторизации (Manager/Executor/Viewer), справочников (/api/departments, /api/users), полей жизненного цикла (dueDate, startedAt, closedAt, cancelReason) и кодов 200, 201, 400, 401, 403, 404, 409.",
+    "_postman_id": "8b7d4c10-2026-4a11-9111-000000000011",
+    "name": "TaskControl API — ЛР11 (Вход, JWT, роли 401/403, IDOR, XSS)",
+    "description": "Коллекция проверок ЛР11: вход Manager и двух Executor, 401 без токена, 403 по роли и по чужому id, XSS-строка в описании.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    {
-      "key": "baseUrl",
-      "value": "http://localhost:5000"
-    },
-    {
-      "key": "token",
-      "value": "dev-manager"
-    }
+    { "key": "baseUrl", "value": "http://localhost:5000" },
+    { "key": "managerToken", "value": "" },
+    { "key": "exec1Token", "value": "" },
+    { "key": "exec2Token", "value": "" }
   ],
   "item": [
     {
-      "name": "1. POST /api/auth/login — Вход руководителя (Manager)",
+      "name": "1. POST /api/assignments без входа (ожидание 401)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Попытка гостя создать поручение\",\n  \"departmentId\": 1,\n  \"description\": \"Запрос без токена должен вернуть 401 Unauthorized\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/assignments", "host": ["{{baseUrl}}"], "path": ["api", "assignments"] }
+      }
+    },
+    {
+      "name": "2. POST /api/auth/login — Вход Manager (200 + JWT)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"r.salikhov@tattelecom.local\",\n  \"password\": \"Manager123!\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+      }
+    },
+    {
+      "name": "3. POST /api/auth/login — Вход Executor #1 (200 + JWT)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"b.tukhbatullin@tattelecom.local\",\n  \"password\": \"Executor123!\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+      }
+    },
+    {
+      "name": "4. POST /api/auth/login — Вход Executor #2 (200 + JWT)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"a.karimov@tattelecom.local\",\n  \"password\": \"Executor123!\"\n}"
+        },
+        "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+      }
+    },
+    {
+      "name": "5. POST /api/assignments под Executor (ожидание 403)",
       "request": {
         "method": "POST",
         "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{exec1Token}}" }
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"email\": \"r.salikhov@tattelecom.local\",\n  \"password\": \"manager123\"\n}"
+          "raw": "{\n  \"title\": \"Попытка исполнителя создать поручение\",\n  \"departmentId\": 1,\n  \"description\": \"Исполнитель не может выдавать поручения -> 403\"\n}"
         },
-        "url": {
-          "raw": "{{baseUrl}}/api/auth/login",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "auth", "login"]
-        }
+        "url": { "raw": "{{baseUrl}}/api/assignments", "host": ["{{baseUrl}}"], "path": ["api", "assignments"] }
       }
     },
     {
-      "name": "2. GET /health — Публичная проверка живости (200)",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/health",
-          "host": ["{{baseUrl}}"],
-          "path": ["health"]
-        }
-      }
-    },
-    {
-      "name": "3. GET /info — Защищённые сведения о сервисе (200 для Manager)",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/info",
-          "host": ["{{baseUrl}}"],
-          "path": ["info"]
-        }
-      }
-    },
-    {
-      "name": "4. GET /api/departments — Справочник подразделений (200)",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/departments",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "departments"]
-        }
-      }
-    },
-    {
-      "name": "5. GET /api/users — Список исполнителей (200 для Manager)",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/users",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "users"]
-        }
-      }
-    },
-    {
-      "name": "6. POST /api/assignments — Успешное создание с dueDate (201)",
+      "name": "6. POST /api/assignments под Manager с XSS-описанием (201)",
       "request": {
         "method": "POST",
         "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{managerToken}}" }
         ],
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"title\": \"Проверить резервный канал связи на узле Б\",\n  \"departmentId\": 1,\n  \"description\": \"После грозы наблюдается затухание сигнала на резервной линии\",\n  \"dueDate\": \"2026-12-20T17:00:00Z\"\n}"
+          "raw": "{\n  \"title\": \"Проверка XSS-вывода в карточке\",\n  \"departmentId\": 1,\n  \"description\": \"<script>alert(1)</script> — безопасный текстовый вывод\"\n}"
         },
-        "url": {
-          "raw": "{{baseUrl}}/api/assignments",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "assignments"]
-        }
+        "url": { "raw": "{{baseUrl}}/api/assignments", "host": ["{{baseUrl}}"], "path": ["api", "assignments"] }
       }
     },
     {
-      "name": "7. POST /api/assignments — Короткий title из 3 символов (400)",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"title\": \"Абв\",\n  \"departmentId\": 2,\n  \"description\": \"Описание нормальной длины для проверки короткого заголовка\"\n}"
-        },
-        "url": {
-          "raw": "{{baseUrl}}/api/assignments",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "assignments"]
-        }
-      }
-    },
-    {
-      "name": "8. GET /api/assignments — Получить список всех поручений (200)",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/assignments",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "assignments"]
-        }
-      }
-    },
-    {
-      "name": "9. GET /api/assignments/999999 — Несуществующий id (404)",
-      "request": {
-        "method": "GET",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/api/assignments/999999",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "assignments", "999999"]
-        }
-      }
-    },
-    {
-      "name": "10. PATCH /api/assignments/1/status — Перевод в InProgress без исполнителя (409)",
+      "name": "7. PATCH /api/assignments/2/status под чужим Executor #2 (ожидание 403)",
       "request": {
         "method": "PATCH",
         "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{exec2Token}}" }
         ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"status\": \"InProgress\"\n}"
-        },
-        "url": {
-          "raw": "{{baseUrl}}/api/assignments/1/status",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "assignments", "1", "status"]
-        }
-      }
-    },
-    {
-      "name": "11. PATCH /api/assignments/1/assignee — Назначение исполнителя (200)",
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"assigneeUserId\": 5\n}"
-        },
-        "url": {
-          "raw": "{{baseUrl}}/api/assignments/1/assignee",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "assignments", "1", "assignee"]
-        }
-      }
-    },
-    {
-      "name": "12. PATCH /api/assignments/1/status — Смена статуса на InProgress (фиксация startedAt, 200)",
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"status\": \"InProgress\"\n}"
-        },
-        "url": {
-          "raw": "{{baseUrl}}/api/assignments/1/status",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "assignments", "1", "status"]
-        }
-      }
-    },
-    {
-      "name": "13. PATCH /api/assignments/5/status — Отмена поручения с cancelReason (200)",
-      "request": {
-        "method": "PATCH",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"status\": \"Cancelled\",\n  \"cancelReason\": \"Задача потеряла актуальность после автоматического восстановления канала\"\n}"
-        },
-        "url": {
-          "raw": "{{baseUrl}}/api/assignments/5/status",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "assignments", "5", "status"]
-        }
+        "body": { "mode": "raw", "raw": "{\n  \"status\": \"Closed\"\n}" },
+        "url": { "raw": "{{baseUrl}}/api/assignments/2/status", "host": ["{{baseUrl}}"], "path": ["api", "assignments", "2", "status"] }
       }
     }
   ]

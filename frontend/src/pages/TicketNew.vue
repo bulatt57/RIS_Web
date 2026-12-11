@@ -15,7 +15,6 @@
         />
       </label>
 
-      <!-- Issue 5.2: выбор подразделения через <select>, заполненный с GET /api/departments -->
       <label>
         Подразделение ЕЦУиМС
         <select v-model.number="departmentId" required :disabled="loadingDepartments">
@@ -28,7 +27,6 @@
         </select>
       </label>
 
-      <!-- Issue 1.3: срок исполнения поручения (dueDate) -->
       <label>
         Срок исполнения (dueDate)
         <input v-model="dueDateLocal" type="datetime-local" />
@@ -52,18 +50,24 @@
         <button type="submit" :disabled="isSubmitting">
           {{ isSubmitting ? 'Сохранение...' : 'Создать поручение' }}
         </button>
-        <router-link to="/">Отмена</router-link>
+        <router-link to="/">К списку поручений</router-link>
       </div>
     </form>
+
+    <!-- Безопасный вывод созданной записи через стандартную интерполяцию Vue (защита от XSS, ЛР11) -->
+    <div v-if="createdTicket" class="created-preview">
+      <h3>Создано поручение {{ createdTicket.number }}</h3>
+      <p><strong>Заголовок:</strong> {{ createdTicket.title }}</p>
+      <p><strong>Статус:</strong> {{ createdTicket.status }}</p>
+      <p><strong>Описание:</strong> {{ createdTicket.description }}</p>
+    </div>
   </section>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
 import { createTicket, getDepartments } from '../api/tickets.js'
 
-const router = useRouter()
 const title = ref('')
 const departmentId = ref(0)
 const dueDateLocal = ref('')
@@ -72,6 +76,7 @@ const departments = ref([])
 const loadingDepartments = ref(false)
 const isSubmitting = ref(false)
 const errorMessage = ref('')
+const createdTicket = ref(null)
 
 onMounted(async () => {
   loadingDepartments.value = true
@@ -81,7 +86,7 @@ onMounted(async () => {
       departmentId.value = departments.value[0].id
     }
   } catch (err) {
-    errorMessage.value = err.message || 'Не удалось загрузить справочник подразделений'
+    errorMessage.value = err.message || 'Не удалось загрузить справочник подразделений (войдите через /login)'
   } finally {
     loadingDepartments.value = false
   }
@@ -90,6 +95,7 @@ onMounted(async () => {
 async function submitForm() {
   if (isSubmitting.value) return
   errorMessage.value = ''
+  createdTicket.value = null
 
   if (title.value.length < 5 || title.value.length > 80) {
     errorMessage.value = 'Заголовок должен содержать от 5 до 80 символов'
@@ -112,8 +118,9 @@ async function submitForm() {
       description: description.value,
       dueDate: dueDateLocal.value ? new Date(dueDateLocal.value).toISOString() : null
     }
-    await createTicket(payload)
-    router.push('/')
+    createdTicket.value = await createTicket(payload)
+    title.value = ''
+    description.value = ''
   } catch (err) {
     errorMessage.value = err.message || 'Ошибка при создании поручения'
   } finally {
