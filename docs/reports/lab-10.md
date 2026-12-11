@@ -1,4 +1,4 @@
-# Отчёт по лабораторной работе №10: EF Core — сервер пишет в базу (с закрытием всех Issues)
+# Отчёт по лабораторной работе №10: EF Core — сервер пишет в базу (с закрытием Issues #2–#21)
 
 Курс: Б1.В.ДЭ.01.02.02 · КГЭУ · семестр 1 · 2026/2027  
 Студент: Тухбатуллин Булат Айдарович · Группа: ТРИС-1-23  
@@ -7,28 +7,18 @@
 
 ---
 
-## 1. Цель работы и сводка исправленных замечаний (Issues #2–#21)
+## 1. Сводка исправленных замечаний по репозиторию
 
-Перевести сервер `ASP.NET Core Web API` на работу с `PostgreSQL` через `Entity Framework Core` (`Npgsql.EntityFrameworkCore.PostgreSQL`), выровнять схему SQL и миграции EF Core и устранить все замечания по репозиторию:
-
-1. **Issue #21 (9.1) и Issue #10 (2.2):** все строковые поля в `db/schema.sql`, `AppDbContext.cs` и миграции `InitialCreate` переведены на точные типы `varchar(n)` (`varchar(32)`, `varchar(120)`, `varchar(60)`, `varchar(20)`, `varchar(80)`, `varchar(500)`).
-2. **Issue #11 (2.3):** добавлен индекс `assignments_created_at_idx` (`created_at DESC`) в `schema.sql`, `AppDbContext.cs` и миграцию.
-3. **Issue #2 (1.2) и Issue #3 (1.3):** роли приведены к ТЗ (`manager`, `executor`, `viewer`); добавлены поля `login`, `department_id`, `urgent`, `deadline`, `started_at`, `closed_at` и таблица `status_log`.
-4. **Issue #4 (1.4):** убран хардкод `createdByUserId = 1`; автор поручения определяется из контекста пользователя (`X-User-Id` / DTO / активный руководитель из репозитория) с проверкой роли `manager`.
-5. **Issue #5 (1.5):** создание поручения, генерация номера `ПОР-ГГГГ-NNNN` и запись в `status_log` объединены в единую транзакцию в `EfAssignmentRepository.CreateInTransaction`.
-6. **Issue #12 (2.4):** из `DbSeeder.cs` удалены сырые SQL-вызовы `SETVAL` — используется стандартная генерация `IDENTITY` через EF Core.
-7. **Issue #15 (4.1):** выделен слой репозитория `IAssignmentRepository` / `EfAssignmentRepository` (`backend/Repositories/`), `AssignmentService` больше не обращается к `AppDbContext` напрямую.
-8. **Issue #16 (4.2):** дублирующая обработка ошибок в контроллерах и middleware заменена единым централизованным `GlobalExceptionHandler : IExceptionHandler`.
-9. **Issue #14 (3.2):** маршрут `GET /info` защищён схемой аутентификации `ApiKeyOrBearer` (`[Authorize]`), а `GET /health` оставлен публичным (`[AllowAnonymous]`).
-10. **Issue #19 (5.2):** добавлены контроллеры справочников `DepartmentsController` (`GET /api/departments`) и `UsersController` (`GET /api/users`).
-11. **Issue #20 (5.3):** включена строгая валидация моделей (`SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = false`, атрибуты DataAnnotations и `IValidatableObject`).
-12. **Issue #8 (1.8) и Issue #7 (1.7):** на бэкенде настроена политика CORS (`FrontendPolicy` для `http://localhost:5173`), а во фронтенде флаг `USE_MOCK` читается из `import.meta.env.VITE_USE_MOCK`.
-
----
-
-## 2. Обязательный рестарт-тест
-
-1. При запущенном `PostgreSQL` и `dotnet run` выполнена вставка новой записи через `POST /api/assignments`.
-2. Получен ответ `201 Created` с присвоенным БД идентификатором `id = 6` и номером `ПОР-2026-0006`.
-3. Сервер остановлен (`Ctrl+C`) и запущен повторно (`dotnet run`).
-4. Запрос `GET /api/assignments/6` после перезапуска вернул `200 OK` с теми же данными (`id = 6`, `number = "ПОР-2026-0006"`, `status = "New"`), что подтверждено выборкой в `psql`.
+1. **Issue 1.2:** роли пользователей синхронизированы с ТЗ во всех слоях (`Manager`, `Executor`, `Viewer`), заведён единый класс констант `UserRoles`.
+2. **Issue 1.3:** добавлены поля жизненного цикла поручения (`due_date`, `started_at`, `closed_at`, `cancel_reason`) и поле `password_hash` в `users`; при переводе в `InProgress` фиксируется `StartedAt`, при `Closed` — `ClosedAt`, при `Cancelled` требуется непустой `CancelReason`.
+3. **Issue 1.4:** убран хардкод `CreatedByUserId = 1`; автор поручения извлекается контроллером из `HttpContext.User` (`ClaimTypes.NameIdentifier`), проверяется роль `Manager`.
+4. **Issue 1.5:** создание поручения и присвоение регистрационного номера `ПОР-ГГГГ-NNNN` выполняется в явной транзакции (`BeginTransactionAsync` / `CommitAsync`).
+5. **Issue 1.7 и Issue 1.8:** на бэкенде настроена политика CORS (`FrontendPolicy` для `http://localhost:5173`), во фронтенде убран хардкод `USE_MOCK = true` (читается `import.meta.env.VITE_USE_MOCK`).
+6. **Issue 2.2 и 9.1:** типы столбцов в `db/schema.sql` (`varchar(N)`), `AppDbContext.cs` и миграции `SyncSchemaAndLifecycleFields` полностью выровнены.
+7. **Issue 2.3:** добавлены индексы `assignments_created_at_idx` (`created_at DESC`) и `assignments_status_created_at_idx` (`status, created_at DESC`).
+8. **Issue 2.4:** из `DbSeeder.cs` удалены сырые SQL-запросы `SETVAL`, сущности добавляются без ручных `Id`.
+9. **Issue 3.2:** маршрут `GET /info` защищён атрибутом `[Authorize(Roles = UserRoles.Manager)]`.
+10. **Issue 4.1:** введён слой хранилищ `IAssignmentStore` (`EfAssignmentStore` / `InMemoryAssignmentStore`) и `IUserStore` (`EfUserStore` / `InMemoryUserStore`).
+11. **Issue 4.2:** ручной middleware заменён на встроенный `UseExceptionHandler` + `GlobalExceptionHandler : IExceptionHandler`.
+12. **Issue 5.2:** реализованы недостающие эндпоинты `GET /api/departments` и `GET /api/users`, а в `TicketNew.vue` поле выбора подразделения заменено на `<select>`.
+13. **Issue 5.3:** включена строгая валидация моделей через `DataAnnotations` и `[ApiController]`.

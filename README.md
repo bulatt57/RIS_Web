@@ -8,7 +8,7 @@
 
 ---
 
-## Подключение Backend к PostgreSQL через EF Core (ЛР7–ЛР10)
+## Подключение Backend к PostgreSQL через EF Core (ЛР7–ЛР12)
 
 ### 1. Настройка строки подключения через `dotnet user-secrets` (пароль не хранится в Git)
 
@@ -31,16 +31,18 @@ dotnet run
 
 - **Базовый адрес API:** `http://localhost:5000`
 - **Swagger UI:** `http://localhost:5000/swagger`
-- **Проверка живости (`GET /health`):** `http://localhost:5000/health` (публичный маршрут, `200 OK`)
-- **Сведения о сервисе (`GET /info`):** `http://localhost:5000/info` (требует заголовок `X-Api-Key: taskcontrol-dev-key`)
+- **Роли пользователей (синхронизированы с ТЗ):** `Manager` (руководитель), `Executor` (исполнитель), `Viewer` (наблюдатель).
 - **Маршруты REST API:**
-  - `POST /api/assignments` — создать поручение (`201 Created` / `400 Bad Request`)
-  - `GET /api/assignments` — получить список поручений (`200 OK`, отсортирован по `created_at DESC`)
-  - `GET /api/assignments/{id}` — получить поручение с журналом статусов (`200 OK` / `404 Not Found`)
-  - `PATCH /api/assignments/{id}/assignee` — назначить исполнителя (`200 OK` / `400` / `404` / `409`)
-  - `PATCH /api/assignments/{id}/status` — сменить статус (`200 OK` / `400` / `404` / `409 Conflict`)
-  - `GET /api/departments`, `GET /api/departments/{id}` — справочник подразделений ЕЦУиМС
-  - `GET /api/users?role=executor&departmentId=1`, `GET /api/users/{id}` — справочник пользователей
+  - `POST /api/auth/login` — вход по email и паролю, выдача Bearer-токена
+  - `GET /health` — публичная проверка живости процесса (`200 OK`)
+  - `GET /info` — защищённые сведения о сервисе (`[Authorize(Roles = "Manager")]`)
+  - `GET /api/departments` — справочник подразделений ЕЦУиМС (`[Authorize]`)
+  - `GET /api/users` — список исполнителей (`[Authorize(Roles = "Manager")]`)
+  - `POST /api/assignments` — создать поручение (`Manager`, `201 Created` / `400 Bad Request`)
+  - `GET /api/assignments` — список поручений, отсортированный по `created_at DESC` (`200 OK`)
+  - `GET /api/assignments/{id}` — карточка поручения (`200 OK` / `404 Not Found`)
+  - `PATCH /api/assignments/{id}/assignee` — назначить исполнителя (`Manager`, `200 OK` / `400` / `404` / `409`)
+  - `PATCH /api/assignments/{id}/status` — сменить статус (`New`, `InProgress`, `Closed`, `Cancelled` с обязательным `cancelReason` при отмене)
 
 ---
 

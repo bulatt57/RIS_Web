@@ -1,108 +1,63 @@
-<script setup>
-import { ref } from 'vue'
-
-const login = ref('')
-const password = ref('')
-</script>
-
 <template>
-  <section aria-labelledby="login-heading">
-    <h2 id="login-heading">Вход в систему</h2>
-    <p class="section-hint">
-      Авторизация сотрудников ЕЦУиМС (Руководитель, Исполнитель, Наблюдатель).
-    </p>
+  <section class="card">
+    <!-- Авторизация сотрудников ЕЦУиМС (Manager, Executor, Viewer) — Issue 1.2 -->
+    <h2>Вход в систему TaskControl</h2>
+    <p class="subtitle">ПАО «Таттелеком» · Единый центр управления и мониторинга сети (ЕЦУиМС)</p>
 
-    <form class="card-form" @submit.prevent>
-      <div class="form-group">
-        <label for="login">Логин (email сотрудника)</label>
-        <input
-          id="login"
-          v-model="login"
-          name="login"
-          type="text"
-          placeholder="manager@tattelecom.ru"
-          required
-        />
-      </div>
+    <form @submit.prevent="handleLogin" class="form">
+      <label>
+        Корпоративный Email
+        <input v-model.trim="email" type="email" required placeholder="r.salikhov@tattelecom.local" />
+      </label>
 
-      <div class="form-group">
-        <label for="password">Пароль</label>
-        <input
-          id="password"
-          v-model="password"
-          name="password"
-          type="password"
-          placeholder="Введите пароль"
-          required
-        />
-      </div>
+      <label>
+        Пароль
+        <input v-model="password" type="password" required placeholder="Введите пароль" />
+      </label>
 
-      <button type="submit" class="primary-btn">Войти</button>
+      <p v-if="errorMessage" class="error">{{ errorMessage }}</p>
+      <p v-if="successMessage" class="success">{{ successMessage }}</p>
+
+      <button type="submit" :disabled="isSubmitting">
+        {{ isSubmitting ? 'Вход...' : 'Войти' }}
+      </button>
     </form>
+
+    <div class="hint">
+      <strong>Учебные учётные записи (роли ТЗ: Manager, Executor, Viewer):</strong>
+      <ul>
+        <li><code>r.salikhov@tattelecom.local</code> / <code>manager123</code> (Manager — руководитель)</li>
+        <li><code>b.tukhbatullin@tattelecom.local</code> / <code>exec123</code> (Executor — исполнитель)</li>
+        <li><code>a.zaripova@tattelecom.local</code> / <code>viewer123</code> (Viewer — наблюдатель)</li>
+      </ul>
+    </div>
   </section>
 </template>
 
-<style scoped>
-h2 {
-  margin-top: 0;
-  font-size: 1.3rem;
-  color: #111827;
-}
+<script setup>
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { loginUser } from '../api/tickets.js'
 
-.section-hint {
-  margin-bottom: 16px;
-  font-size: 0.9rem;
-  color: #4b5563;
-}
+const router = useRouter()
+const email = ref('r.salikhov@tattelecom.local')
+const password = ref('manager123')
+const errorMessage = ref('')
+const successMessage = ref('')
+const isSubmitting = ref(false)
 
-.card-form {
-  max-width: 560px;
-  padding: 20px;
-  background-color: #f9fafb;
-  border: 1px solid #d1d5db;
-  border-radius: 8px;
+async function handleLogin() {
+  errorMessage.value = ''
+  successMessage.value = ''
+  isSubmitting.value = true
+  try {
+    const res = await loginUser(email.value, password.value)
+    successMessage.value = `Выполнен вход: ${res.user.fullName} (${res.user.role})`
+    setTimeout(() => router.push('/'), 400)
+  } catch (err) {
+    errorMessage.value = err.message || 'Ошибка авторизации'
+  } finally {
+    isSubmitting.value = false
+  }
 }
-
-.form-group {
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 16px;
-}
-
-.form-group label {
-  margin-bottom: 6px;
-  font-weight: 600;
-  font-size: 0.95rem;
-  color: #111827;
-}
-
-.form-group input {
-  padding: 10px 12px;
-  font-size: 0.95rem;
-  font-family: inherit;
-  color: #111827;
-  background-color: #ffffff;
-  border: 1px solid #9ca3af;
-  border-radius: 6px;
-}
-
-.form-group input:focus {
-  outline: 2px solid #2563eb;
-  border-color: #2563eb;
-}
-
-.primary-btn {
-  padding: 10px 20px;
-  font-size: 0.95rem;
-  font-weight: 600;
-  color: #ffffff;
-  background-color: #2563eb;
-  border: none;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.primary-btn:hover {
-  background-color: #1d4ed8;
-}
-</style>
+</script>

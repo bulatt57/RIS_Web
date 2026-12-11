@@ -1,4 +1,5 @@
 using backend.Dtos;
+using backend.Stores;
 
 namespace backend.Services;
 
@@ -6,6 +7,7 @@ public enum OperationErrorType
 {
     None,
     Validation,
+    Forbidden,
     NotFound,
     Conflict
 }
@@ -31,6 +33,12 @@ public class ServiceResult<T>
         ValidationErrors = errors
     };
 
+    public static ServiceResult<T> Forbidden(string message) => new()
+    {
+        ErrorType = OperationErrorType.Forbidden,
+        ErrorMessage = message
+    };
+
     public static ServiceResult<T> NotFound(string message) => new()
     {
         ErrorType = OperationErrorType.NotFound,
@@ -48,13 +56,11 @@ public interface IAssignmentService
 {
     string GetApplicationName();
     string GetLabStageNote();
-    IReadOnlyList<AssignmentResponse> GetAll();
-    AssignmentResponse? GetById(int id);
-    ServiceResult<AssignmentResponse> Create(CreateAssignmentRequest request, int? currentUserId);
-    ServiceResult<AssignmentResponse> AssignUser(int id, AssignAssigneeRequest request, int? currentUserId);
-    ServiceResult<AssignmentResponse> ChangeStatus(int id, ChangeStatusRequest request, int? currentUserId);
-    IReadOnlyList<DepartmentResponse> GetDepartments();
-    DepartmentResponse? GetDepartmentById(int id);
-    IReadOnlyList<UserResponse> GetUsers(string? role = null, int? departmentId = null);
-    UserResponse? GetUserById(int id);
+    Task<IReadOnlyList<AssignmentResponse>> GetAllAsync(AssignmentFilter filter, CancellationToken ct = default);
+    Task<AssignmentResponse?> GetByIdAsync(int id, CancellationToken ct = default);
+    Task<ServiceResult<AssignmentResponse>> CreateAsync(CreateAssignmentRequest request, int createdByUserId, CancellationToken ct = default);
+    Task<ServiceResult<AssignmentResponse>> AssignUserAsync(int id, AssignAssigneeRequest request, CancellationToken ct = default);
+    Task<ServiceResult<AssignmentResponse>> ChangeStatusAsync(int id, ChangeStatusRequest request, CancellationToken ct = default);
+    Task<IReadOnlyList<DepartmentResponse>> GetAllDepartmentsAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<UserResponse>> GetExecutorsAsync(CancellationToken ct = default);
 }

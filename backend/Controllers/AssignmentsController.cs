@@ -1,31 +1,39 @@
+using System.Security.Claims;
 using backend.Dtos;
+using backend.Models;
 using backend.Services;
+using backend.Stores;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace backend.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/assignments")]
 [Route("api/tickets")]
-public class AssignmentsController : ControllerBase
+public class AssignmentsController(IAssignmentService assignmentService) : ControllerBase
 {
-    private readonly IAssignmentService _assignmentService;
-
-    public AssignmentsController(IAssignmentService assignmentService)
-    {
-        _assignmentService = assignmentService;
-    }
-
     [HttpGet]
-    public ActionResult<IReadOnlyList<AssignmentResponse>> GetAll()
+    public async Task<ActionResult<IReadOnlyList<AssignmentResponse>>> GetAll(
+        [FromQuery] string? status = null,
+        [FromQuery] int? departmentId = null,
+        [FromQuery] int? assigneeUserId = null,
+        CancellationToken ct = default)
     {
-        return Ok(_assignmentService.GetAll());
+        var filter = new AssignmentFilter
+        {
+            Status = status,
+            DepartmentId = departmentId,
+            AssigneeUserId = assigneeUserId
+        };
+        return Ok(await assignmentService.GetAllAsync(filter, ct));
     }
 
     [HttpGet("{id:int}")]
-    public ActionResult<AssignmentResponse> GetById(int id)
+    public async Task<ActionResult<AssignmentResponse>> GetById(int id, CancellationToken ct = default)
     {
-        var item = _assignmentService.GetById(id);
+        var item = await assignmentService.GetByIdAsync(id, ct);
         if (item is null)
         {
             return NotFound(new ProblemDetails
@@ -39,14 +47,24 @@ public class AssignmentsController : ControllerBase
         return Ok(item);
     }
 
+    // Issue 1.4 & 4.2: createdByUserId извлекается только из HttpContext.User (ClaimTypes.NameIdentifier);
+    // лишний try/catch удалён, так как работает глобальный GlobalExceptionHandler.
     [HttpPost]
-    public ActionResult<AssignmentResponse> Create([FromBody] CreateAssignmentRequest request)
+    [Authorize(Roles = UserRoles.Manager)]
+    public async Task<ActionResult<AssignmentResponse>> Create(
+        [FromBody] CreateAssignmentRequest request,
+        CancellationToken ct = default)
     {
-        var currentUserId = ResolveCurrentUserId();
-        var result = _assignmentService.Create(request, currentUserId);
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!int.TryParse(userIdClaim, out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var result = await assignmentService.CreateAsync(request, userId, ct);
         if (!result.IsSuccess)
         {
-            return ToErrorActionResult(result);
+            return ToErrorResult(result);
         }
 
         var created = result.Data!;
@@ -54,44 +72,27 @@ public class AssignmentsController : ControllerBase
     }
 
     [HttpPatch("{id:int}/assignee")]
-    public ActionResult<AssignmentResponse> AssignAssignee(int id, [FromBody] AssignAssigneeRequest request)
+    [Authorize(Roles = UserRoles.Manager)]
+    public async Task<ActionResult<AssignmentResponse>> AssignAssignee(
+        int id,
+        [FromBody] AssignAssigneeRequest request,
+        CancellationToken ct = default)
     {
-        var currentUserId = ResolveCurrentUserId();
-        var result = _assignmentService.AssignUser(id, request, currentUserId);
-        return ToActionResult(result);
+        var result = await assignmentService.AssignUserAsync(id, request, ct);
+        return result.IsSuccess ? Ok(result.Data) : ToErrorResult(result);
     }
 
     [HttpPatch("{id:int}/status")]
-    public ActionResult<AssignmentResponse> ChangeStatus(int id, [FromBody] ChangeStatusRequest request)
+    public async Task<ActionResult<AssignmentResponse>> ChangeStatus(
+        int id,
+        [FromBody] ChangeStatusRequest request,
+        CancellationToken ct = default)
     {
-        var currentUserId = ResolveCurrentUserId();
-        var result = _assignmentService.ChangeStatus(id, request, currentUserId);
-        return ToActionResult(result);
+        var result = await assignmentService.ChangeStatusAsync(id, request, ct);
+        return result.IsSuccess ? Ok(result.Data) : ToErrorResult(result);
     }
 
-    private int? ResolveCurrentUserId()
-    {
-        if (Request.Headers.TryGetValue("X-User-Id", out var headerVal) &&
-            int.TryParse(headerVal.FirstOrDefault(), out var userId) &&
-            userId > 0)
-        {
-            return userId;
-        }
-
-        return null;
-    }
-
-    private ActionResult<AssignmentResponse> ToActionResult(ServiceResult<AssignmentResponse> result)
-    {
-        if (result.IsSuccess)
-        {
-            return Ok(result.Data);
-        }
-
-        return ToErrorActionResult(result);
-    }
-
-    private ActionResult<AssignmentResponse> ToErrorActionResult(ServiceResult<AssignmentResponse> result)
+    private ActionResult<AssignmentResponse> ToErrorResult(ServiceResult<AssignmentResponse> result)
     {
         return result.ErrorType switch
         {
@@ -100,6 +101,12 @@ public class AssignmentsController : ControllerBase
             {
                 Status = StatusCodes.Status400BadRequest,
                 Title = "Ошибка проверки полей",
+                Detail = result.ErrorMessage
+            }),
+            OperationErrorType.Forbidden => StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Status = StatusCodes.Status403Forbidden,
+                Title = "Доступ запрещён",
                 Detail = result.ErrorMessage
             }),
             OperationErrorType.NotFound => NotFound(new ProblemDetails

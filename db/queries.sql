@@ -2,14 +2,13 @@
 
 -- ============================================================================
 -- 6.1. Фильтр и сортировка: выборка поручений в статусе 'New' по убыванию даты создания
--- Использует индексы assignments_status_idx и assignments_created_at_idx
+-- Использует индексы assignments_status_idx, assignments_created_at_idx и assignments_status_created_at_idx
 -- ============================================================================
 SELECT
     number,
     title,
     status,
-    urgent,
-    deadline,
+    due_date,
     created_at
 FROM assignments
 WHERE status = 'New'
@@ -26,8 +25,10 @@ SELECT
     u_creator.full_name AS created_by,
     COALESCE(u_assignee.full_name, 'Не назначен') AS assignee_name,
     a.status,
-    a.urgent,
-    a.deadline,
+    a.due_date,
+    a.started_at,
+    a.closed_at,
+    a.cancel_reason,
     a.created_at
 FROM assignments AS a
 JOIN departments AS d ON d.id = a.department_id

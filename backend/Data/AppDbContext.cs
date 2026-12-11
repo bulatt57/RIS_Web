@@ -12,13 +12,12 @@ public class AppDbContext : DbContext
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Assignment> Assignments => Set<Assignment>();
-    public DbSet<StatusLog> StatusLogs => Set<StatusLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
-        // 1. Справочник подразделений (departments) — все типы varchar(n) согласованы с db/schema.sql
+        // 1. Справочник подразделений (departments) — 100% идентично db/schema.sql (Issue 2.2)
         modelBuilder.Entity<Department>(entity =>
         {
             entity.ToTable("departments");
@@ -30,28 +29,28 @@ public class AppDbContext : DbContext
 
             entity.Property(d => d.Code)
                 .HasColumnName("code")
-                .HasColumnType("varchar(32)")
-                .HasMaxLength(32)
+                .HasColumnType("varchar(50)")
+                .HasMaxLength(50)
                 .IsRequired();
 
             entity.Property(d => d.Name)
                 .HasColumnName("name")
-                .HasColumnType("varchar(120)")
-                .HasMaxLength(120)
+                .HasColumnType("varchar(100)")
+                .HasMaxLength(100)
                 .IsRequired();
 
             entity.HasIndex(d => d.Code).IsUnique();
             entity.HasIndex(d => d.Name).IsUnique();
         });
 
-        // 2. Пользователи (users) — роли строго по ТЗ ('manager', 'executor', 'viewer')
+        // 2. Пользователи (users) — роли Manager / Executor / Viewer и password_hash (Issue 1.2, 1.3, 2.2)
         modelBuilder.Entity<User>(entity =>
         {
             entity.ToTable("users", t =>
             {
                 t.HasCheckConstraint(
                     "users_role_check",
-                    "role IN ('manager', 'executor', 'viewer')");
+                    "role IN ('Manager', 'Executor', 'Viewer')");
             });
 
             entity.HasKey(u => u.Id);
@@ -62,20 +61,14 @@ public class AppDbContext : DbContext
 
             entity.Property(u => u.FullName)
                 .HasColumnName("full_name")
-                .HasColumnType("varchar(120)")
-                .HasMaxLength(120)
-                .IsRequired();
-
-            entity.Property(u => u.Login)
-                .HasColumnName("login")
-                .HasColumnType("varchar(60)")
-                .HasMaxLength(60)
+                .HasColumnType("varchar(150)")
+                .HasMaxLength(150)
                 .IsRequired();
 
             entity.Property(u => u.Email)
                 .HasColumnName("email")
-                .HasColumnType("varchar(120)")
-                .HasMaxLength(120)
+                .HasColumnType("varchar(254)")
+                .HasMaxLength(254)
                 .IsRequired();
 
             entity.Property(u => u.Role)
@@ -84,20 +77,15 @@ public class AppDbContext : DbContext
                 .HasMaxLength(20)
                 .IsRequired();
 
-            entity.Property(u => u.DepartmentId)
-                .HasColumnName("department_id")
-                .IsRequired(false);
+            entity.Property(u => u.PasswordHash)
+                .HasColumnName("password_hash")
+                .HasColumnType("text")
+                .IsRequired();
 
-            entity.HasIndex(u => u.Login).IsUnique();
             entity.HasIndex(u => u.Email).IsUnique();
-
-            entity.HasOne(u => u.Department)
-                .WithMany(d => d.Users)
-                .HasForeignKey(u => u.DepartmentId)
-                .OnDelete(DeleteBehavior.SetNull);
         });
 
-        // 3. Главный объект — Поручения (assignments)
+        // 3. Главный объект — Поручения (assignments) — поля ТЗ + varchar(N) + индексы (Issue 1.3, 2.2, 2.3)
         modelBuilder.Entity<Assignment>(entity =>
         {
             entity.ToTable("assignments", t =>
@@ -111,6 +99,9 @@ public class AppDbContext : DbContext
                 t.HasCheckConstraint(
                     "assignments_description_len_check",
                     "char_length(btrim(description)) BETWEEN 10 AND 500");
+                t.HasCheckConstraint(
+                    "assignments_cancel_reason_len_check",
+                    "char_length(btrim(cancel_reason)) BETWEEN 0 AND 500");
             });
 
             entity.HasKey(a => a.Id);
@@ -148,20 +139,14 @@ public class AppDbContext : DbContext
                 .HasDefaultValue("New")
                 .IsRequired();
 
-            entity.Property(a => a.Urgent)
-                .HasColumnName("urgent")
-                .HasDefaultValue(false)
-                .IsRequired();
-
-            entity.Property(a => a.Deadline)
-                .HasColumnName("deadline")
-                .HasDefaultValueSql("now() + interval '2 days'")
-                .IsRequired();
-
             entity.Property(a => a.CreatedAt)
                 .HasColumnName("created_at")
                 .HasDefaultValueSql("now()")
                 .IsRequired();
+
+            entity.Property(a => a.DueDate)
+                .HasColumnName("due_date")
+                .IsRequired(false);
 
             entity.Property(a => a.StartedAt)
                 .HasColumnName("started_at")
@@ -169,6 +154,12 @@ public class AppDbContext : DbContext
 
             entity.Property(a => a.ClosedAt)
                 .HasColumnName("closed_at")
+                .IsRequired(false);
+
+            entity.Property(a => a.CancelReason)
+                .HasColumnName("cancel_reason")
+                .HasColumnType("varchar(500)")
+                .HasMaxLength(500)
                 .IsRequired(false);
 
             entity.Property(a => a.CreatedByUserId)
@@ -181,7 +172,7 @@ public class AppDbContext : DbContext
 
             entity.HasIndex(a => a.Number).IsUnique();
 
-            // Индексы, полностью синхронизированные с db/schema.sql (включая индекс на created_at DESC)
+            // Индексы из db/schema.sql (Issue 2.3)
             entity.HasIndex(a => a.Status)
                 .HasDatabaseName("assignments_status_idx");
 
@@ -192,8 +183,9 @@ public class AppDbContext : DbContext
                 .IsDescending()
                 .HasDatabaseName("assignments_created_at_idx");
 
-            entity.HasIndex(a => a.AssigneeUserId)
-                .HasDatabaseName("assignments_assignee_user_id_idx");
+            entity.HasIndex(a => new { a.Status, a.CreatedAt })
+                .IsDescending(false, true)
+                .HasDatabaseName("assignments_status_created_at_idx");
 
             entity.HasOne(a => a.Department)
                 .WithMany(d => d.Assignments)
@@ -209,61 +201,6 @@ public class AppDbContext : DbContext
                 .WithMany(u => u.AssignedAssignments)
                 .HasForeignKey(a => a.AssigneeUserId)
                 .OnDelete(DeleteBehavior.SetNull);
-        });
-
-        // 4. Журнал смены статусов (status_log)
-        modelBuilder.Entity<StatusLog>(entity =>
-        {
-            entity.ToTable("status_log", t =>
-            {
-                t.HasCheckConstraint(
-                    "status_log_new_status_check",
-                    "new_status IN ('New', 'InProgress', 'Closed', 'Cancelled')");
-            });
-
-            entity.HasKey(l => l.Id);
-
-            entity.Property(l => l.Id)
-                .HasColumnName("id")
-                .UseIdentityByDefaultColumn();
-
-            entity.Property(l => l.AssignmentId)
-                .HasColumnName("assignment_id")
-                .IsRequired();
-
-            entity.Property(l => l.UserId)
-                .HasColumnName("user_id")
-                .IsRequired();
-
-            entity.Property(l => l.OldStatus)
-                .HasColumnName("old_status")
-                .HasColumnType("varchar(20)")
-                .HasMaxLength(20)
-                .IsRequired(false);
-
-            entity.Property(l => l.NewStatus)
-                .HasColumnName("new_status")
-                .HasColumnType("varchar(20)")
-                .HasMaxLength(20)
-                .IsRequired();
-
-            entity.Property(l => l.ChangedAt)
-                .HasColumnName("changed_at")
-                .HasDefaultValueSql("now()")
-                .IsRequired();
-
-            entity.HasIndex(l => l.AssignmentId)
-                .HasDatabaseName("status_log_assignment_id_idx");
-
-            entity.HasOne(l => l.Assignment)
-                .WithMany(a => a.StatusLogs)
-                .HasForeignKey(l => l.AssignmentId)
-                .OnDelete(DeleteBehavior.Cascade);
-
-            entity.HasOne(l => l.User)
-                .WithMany(u => u.StatusChanges)
-                .HasForeignKey(l => l.UserId)
-                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

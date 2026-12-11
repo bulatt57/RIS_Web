@@ -3,7 +3,6 @@ using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 using backend.Data;
 
@@ -12,8 +11,8 @@ using backend.Data;
 namespace backend.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261208120000_InitialCreate")]
-    partial class InitialCreate
+    [Migration("20261211200000_SyncSchemaAndLifecycleFields")]
+    partial class SyncSchemaAndLifecycleFields
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -38,6 +37,11 @@ namespace backend.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("assignee_user_id");
 
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("cancel_reason");
+
                     b.Property<DateTimeOffset?>("ClosedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("closed_at");
@@ -52,12 +56,6 @@ namespace backend.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("created_by_user_id");
 
-                    b.Property<DateTimeOffset>("Deadline")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("deadline")
-                        .HasDefaultValueSql("now() + interval '2 days'");
-
                     b.Property<int>("DepartmentId")
                         .HasColumnType("integer")
                         .HasColumnName("department_id");
@@ -67,6 +65,10 @@ namespace backend.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)")
                         .HasColumnName("description");
+
+                    b.Property<DateTimeOffset?>("DueDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_date");
 
                     b.Property<string>("Number")
                         .IsRequired()
@@ -92,16 +94,9 @@ namespace backend.Migrations
                         .HasColumnType("varchar(80)")
                         .HasColumnName("title");
 
-                    b.Property<bool>("Urgent")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(false)
-                        .HasColumnName("urgent");
-
                     b.HasKey("Id");
 
-                    b.HasIndex("AssigneeUserId")
-                        .HasDatabaseName("assignments_assignee_user_id_idx");
+                    b.HasIndex("AssigneeUserId");
 
                     b.HasIndex("CreatedAt")
                         .IsDescending()
@@ -118,8 +113,14 @@ namespace backend.Migrations
                     b.HasIndex("Status")
                         .HasDatabaseName("assignments_status_idx");
 
+                    b.HasIndex("Status", "CreatedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("assignments_status_created_at_idx");
+
                     b.ToTable("assignments", t =>
                         {
+                            t.HasCheckConstraint("assignments_cancel_reason_len_check", "char_length(btrim(cancel_reason)) BETWEEN 0 AND 500");
+
                             t.HasCheckConstraint("assignments_description_len_check", "char_length(btrim(description)) BETWEEN 10 AND 500");
 
                             t.HasCheckConstraint("assignments_status_check", "status IN ('New', 'InProgress', 'Closed', 'Cancelled')");
@@ -139,14 +140,14 @@ namespace backend.Migrations
 
                     b.Property<string>("Code")
                         .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("varchar(32)")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
                         .HasColumnName("code");
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("varchar(120)")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
                         .HasColumnName("name");
 
                     b.HasKey("Id");
@@ -160,53 +161,6 @@ namespace backend.Migrations
                     b.ToTable("departments", (string)null);
                 });
 
-            modelBuilder.Entity("backend.Models.StatusLog", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasColumnName("id");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
-
-                    b.Property<int>("AssignmentId")
-                        .HasColumnType("integer")
-                        .HasColumnName("assignment_id");
-
-                    b.Property<DateTimeOffset>("ChangedAt")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("changed_at")
-                        .HasDefaultValueSql("now()");
-
-                    b.Property<string>("NewStatus")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("varchar(20)")
-                        .HasColumnName("new_status");
-
-                    b.Property<string>("OldStatus")
-                        .HasMaxLength(20)
-                        .HasColumnType("varchar(20)")
-                        .HasColumnName("old_status");
-
-                    b.Property<int>("UserId")
-                        .HasColumnType("integer")
-                        .HasColumnName("user_id");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AssignmentId")
-                        .HasDatabaseName("status_log_assignment_id_idx");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("status_log", t =>
-                        {
-                            t.HasCheckConstraint("status_log_new_status_check", "new_status IN ('New', 'InProgress', 'Closed', 'Cancelled')");
-                        });
-                });
-
             modelBuilder.Entity("backend.Models.User", b =>
                 {
                     b.Property<int>("Id")
@@ -216,27 +170,22 @@ namespace backend.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<int?>("DepartmentId")
-                        .HasColumnType("integer")
-                        .HasColumnName("department_id");
-
                     b.Property<string>("Email")
                         .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("varchar(120)")
+                        .HasMaxLength(254)
+                        .HasColumnType("varchar(254)")
                         .HasColumnName("email");
 
                     b.Property<string>("FullName")
                         .IsRequired()
-                        .HasMaxLength(120)
-                        .HasColumnType("varchar(120)")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)")
                         .HasColumnName("full_name");
 
-                    b.Property<string>("Login")
+                    b.Property<string>("PasswordHash")
                         .IsRequired()
-                        .HasMaxLength(60)
-                        .HasColumnType("varchar(60)")
-                        .HasColumnName("login");
+                        .HasColumnType("text")
+                        .HasColumnName("password_hash");
 
                     b.Property<string>("Role")
                         .IsRequired()
@@ -246,17 +195,12 @@ namespace backend.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DepartmentId");
-
                     b.HasIndex("Email")
-                        .IsUnique();
-
-                    b.HasIndex("Login")
                         .IsUnique();
 
                     b.ToTable("users", t =>
                         {
-                            t.HasCheckConstraint("users_role_check", "role IN ('manager', 'executor', 'viewer')");
+                            t.HasCheckConstraint("users_role_check", "role IN ('Manager', 'Executor', 'Viewer')");
                         });
                 });
 
@@ -286,45 +230,9 @@ namespace backend.Migrations
                     b.Navigation("Department");
                 });
 
-            modelBuilder.Entity("backend.Models.StatusLog", b =>
-                {
-                    b.HasOne("backend.Models.Assignment", "Assignment")
-                        .WithMany("StatusLogs")
-                        .HasForeignKey("AssignmentId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.HasOne("backend.Models.User", "User")
-                        .WithMany("StatusChanges")
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.Navigation("Assignment");
-
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("backend.Models.User", b =>
-                {
-                    b.HasOne("backend.Models.Department", "Department")
-                        .WithMany("Users")
-                        .HasForeignKey("DepartmentId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
-                    b.Navigation("Department");
-                });
-
-            modelBuilder.Entity("backend.Models.Assignment", b =>
-                {
-                    b.Navigation("StatusLogs");
-                });
-
             modelBuilder.Entity("backend.Models.Department", b =>
                 {
                     b.Navigation("Assignments");
-
-                    b.Navigation("Users");
                 });
 
             modelBuilder.Entity("backend.Models.User", b =>
@@ -332,8 +240,6 @@ namespace backend.Migrations
                     b.Navigation("AssignedAssignments");
 
                     b.Navigation("CreatedAssignments");
-
-                    b.Navigation("StatusChanges");
                 });
 #pragma warning restore 612, 618
         }

@@ -1,12 +1,14 @@
 using backend.Models;
+using backend.Security;
+using Microsoft.EntityFrameworkCore;
 
 namespace backend.Data;
 
 public static class DbSeeder
 {
-    public static void SeedIfEmpty(AppDbContext db)
+    public static async Task SeedIfEmptyAsync(AppDbContext db, CancellationToken ct = default)
     {
-        if (!db.Departments.Any())
+        if (!await db.Departments.AnyAsync(ct))
         {
             db.Departments.AddRange(
                 new Department { Code = "ACCESS", Name = "Сеть доступа" },
@@ -14,160 +16,130 @@ public static class DbSeeder
                 new Department { Code = "MONITORING", Name = "Мониторинг" },
                 new Department { Code = "OPERATIONS", Name = "Эксплуатация" }
             );
-            db.SaveChanges();
+            await db.SaveChangesAsync(ct);
         }
 
-        var departmentsByCode = db.Departments.ToDictionary(d => d.Code, d => d.Id);
-
-        if (!db.Users.Any())
+        if (!await db.Users.AnyAsync(ct))
         {
             db.Users.AddRange(
                 new User
                 {
                     FullName = "Салихов Рустам Ильдарович",
-                    Login = "manager",
                     Email = "r.salikhov@tattelecom.local",
                     Role = UserRoles.Manager,
-                    DepartmentId = null
+                    PasswordHash = PasswordHasher.Hash("manager123")
                 },
                 new User
                 {
                     FullName = "Тухбатуллин Булат Айдарович",
-                    Login = "exec1",
                     Email = "b.tukhbatullin@tattelecom.local",
                     Role = UserRoles.Executor,
-                    DepartmentId = departmentsByCode["MONITORING"]
+                    PasswordHash = PasswordHasher.Hash("exec123")
                 },
                 new User
                 {
                     FullName = "Каримов Айрат Маратович",
-                    Login = "exec2",
                     Email = "a.karimov@tattelecom.local",
                     Role = UserRoles.Executor,
-                    DepartmentId = departmentsByCode["TRANSPORT"]
+                    PasswordHash = PasswordHasher.Hash("exec123")
                 },
                 new User
                 {
                     FullName = "Зарипова Алия Фаритовна",
-                    Login = "viewer",
                     Email = "a.zaripova@tattelecom.local",
                     Role = UserRoles.Viewer,
-                    DepartmentId = null
+                    PasswordHash = PasswordHasher.Hash("viewer123")
                 },
                 new User
                 {
                     FullName = "Ибрагимов Тимур Рафаэлевич",
-                    Login = "exec3",
                     Email = "t.ibragimov@tattelecom.local",
                     Role = UserRoles.Executor,
-                    DepartmentId = departmentsByCode["ACCESS"]
-                },
-                new User
-                {
-                    FullName = "Валиев Рамиль Наилевич",
-                    Login = "exec4",
-                    Email = "r.valiev@tattelecom.local",
-                    Role = UserRoles.Executor,
-                    DepartmentId = departmentsByCode["OPERATIONS"]
+                    PasswordHash = PasswordHasher.Hash("exec123")
                 }
             );
-            db.SaveChanges();
+            await db.SaveChangesAsync(ct);
         }
 
-        if (!db.Assignments.Any())
+        if (!await db.Assignments.AnyAsync(ct))
         {
-            var manager = db.Users.First(u => u.Role == UserRoles.Manager);
-            var execMonitoring = db.Users.First(u => u.Login == "exec1");
-            var execTransport = db.Users.First(u => u.Login == "exec2");
+            var deps = await db.Departments.ToDictionaryAsync(d => d.Code, d => d.Id, ct);
+            var manager = await db.Users.FirstAsync(u => u.Role == UserRoles.Manager, ct);
+            var executors = await db.Users
+                .Where(u => u.Role == UserRoles.Executor)
+                .OrderBy(u => u.Id)
+                .ToListAsync(ct);
 
-            var a1 = new Assignment
-            {
-                Number = "ПОР-2026-0001",
-                Title = "Проверить оптическую линию на узле доступа",
-                Description = "Выполнить диагностику затухания сигнала после плановых работ и приложить сводку",
-                DepartmentId = departmentsByCode["ACCESS"],
-                Status = "New",
-                Urgent = true,
-                Deadline = new DateTimeOffset(2026, 11, 3, 17, 0, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
-                CreatedAt = new DateTimeOffset(2026, 11, 1, 9, 15, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
-                CreatedByUserId = manager.Id,
-                AssigneeUserId = null
-            };
+            var exec1 = executors[0];
+            var exec2 = executors.Count > 1 ? executors[1] : executors[0];
 
-            var a2 = new Assignment
-            {
-                Number = "ПОР-2026-0002",
-                Title = "Подготовить сводку по ночным инцидентам",
-                Description = "Собрать данные из системы мониторинга за смену и передать руководителю ЕЦУиМС",
-                DepartmentId = departmentsByCode["MONITORING"],
-                Status = "InProgress",
-                Urgent = false,
-                Deadline = new DateTimeOffset(2026, 11, 4, 17, 0, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
-                CreatedAt = new DateTimeOffset(2026, 11, 2, 10, 30, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
-                StartedAt = new DateTimeOffset(2026, 11, 2, 11, 10, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
-                CreatedByUserId = manager.Id,
-                AssigneeUserId = execMonitoring.Id
-            };
-
-            var a3 = new Assignment
-            {
-                Number = "ПОР-2026-0003",
-                Title = "Согласовать окно плановых работ на магистрали",
-                Description = "Подготовить график переключения каналов транспортной сети без прерывания сервиса",
-                DepartmentId = departmentsByCode["TRANSPORT"],
-                Status = "Closed",
-                Urgent = false,
-                Deadline = new DateTimeOffset(2026, 11, 6, 17, 0, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
-                CreatedAt = new DateTimeOffset(2026, 11, 3, 14, 20, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
-                StartedAt = new DateTimeOffset(2026, 11, 3, 15, 0, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
-                ClosedAt = new DateTimeOffset(2026, 11, 4, 12, 40, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
-                CreatedByUserId = manager.Id,
-                AssigneeUserId = execTransport.Id
-            };
-
-            var a4 = new Assignment
-            {
-                Number = "ПОР-2026-0004",
-                Title = "Выездная проверка резервного питания базового узла",
-                Description = "Проверить ёмкость аккумуляторных батарей и работу дизель-генератора на узле связи",
-                DepartmentId = departmentsByCode["OPERATIONS"],
-                Status = "Cancelled",
-                Urgent = false,
-                Deadline = new DateTimeOffset(2026, 11, 7, 17, 0, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
-                CreatedAt = new DateTimeOffset(2026, 11, 4, 16, 45, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
-                CreatedByUserId = manager.Id,
-                AssigneeUserId = null
-            };
-
-            var a5 = new Assignment
-            {
-                Number = "ПОР-2026-0005",
-                Title = "Проверить резервный канал связи на узле Б",
-                Description = "После грозы наблюдается затухание сигнала на резервной линии транспортной сети",
-                DepartmentId = departmentsByCode["TRANSPORT"],
-                Status = "New",
-                Urgent = true,
-                Deadline = new DateTimeOffset(2026, 11, 7, 12, 0, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
-                CreatedAt = new DateTimeOffset(2026, 11, 5, 11, 0, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
-                CreatedByUserId = manager.Id,
-                AssigneeUserId = null
-            };
-
-            db.Assignments.AddRange(a1, a2, a3, a4, a5);
-            db.SaveChanges();
-
-            db.StatusLogs.AddRange(
-                new StatusLog { AssignmentId = a1.Id, UserId = manager.Id, OldStatus = null, NewStatus = "New", ChangedAt = a1.CreatedAt },
-                new StatusLog { AssignmentId = a2.Id, UserId = manager.Id, OldStatus = null, NewStatus = "New", ChangedAt = a2.CreatedAt },
-                new StatusLog { AssignmentId = a2.Id, UserId = execMonitoring.Id, OldStatus = "New", NewStatus = "InProgress", ChangedAt = a2.StartedAt!.Value },
-                new StatusLog { AssignmentId = a3.Id, UserId = manager.Id, OldStatus = null, NewStatus = "New", ChangedAt = a3.CreatedAt },
-                new StatusLog { AssignmentId = a3.Id, UserId = execTransport.Id, OldStatus = "New", NewStatus = "InProgress", ChangedAt = a3.StartedAt!.Value },
-                new StatusLog { AssignmentId = a3.Id, UserId = execTransport.Id, OldStatus = "InProgress", NewStatus = "Closed", ChangedAt = a3.ClosedAt!.Value },
-                new StatusLog { AssignmentId = a4.Id, UserId = manager.Id, OldStatus = null, NewStatus = "New", ChangedAt = a4.CreatedAt },
-                new StatusLog { AssignmentId = a4.Id, UserId = manager.Id, OldStatus = "New", NewStatus = "Cancelled", ChangedAt = a4.CreatedAt.AddMinutes(35) },
-                new StatusLog { AssignmentId = a5.Id, UserId = manager.Id, OldStatus = null, NewStatus = "New", ChangedAt = a5.CreatedAt }
+            db.Assignments.AddRange(
+                new Assignment
+                {
+                    Number = "ПОР-2026-0001",
+                    Title = "Проверить оптическую линию на узле доступа",
+                    Description = "Выполнить диагностику затухания сигнала после плановых работ и приложить сводку",
+                    DepartmentId = deps["ACCESS"],
+                    Status = "New",
+                    CreatedAt = new DateTimeOffset(2026, 11, 1, 9, 15, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
+                    DueDate = new DateTimeOffset(2026, 11, 3, 17, 0, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
+                    CreatedByUserId = manager.Id,
+                    AssigneeUserId = null
+                },
+                new Assignment
+                {
+                    Number = "ПОР-2026-0002",
+                    Title = "Подготовить сводку по ночным инцидентам",
+                    Description = "Собрать данные из системы мониторинга за смену и передать руководителю ЕЦУиМС",
+                    DepartmentId = deps["MONITORING"],
+                    Status = "InProgress",
+                    CreatedAt = new DateTimeOffset(2026, 11, 2, 10, 30, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
+                    DueDate = new DateTimeOffset(2026, 11, 4, 17, 0, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
+                    StartedAt = new DateTimeOffset(2026, 11, 2, 11, 10, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
+                    CreatedByUserId = manager.Id,
+                    AssigneeUserId = exec1.Id
+                },
+                new Assignment
+                {
+                    Number = "ПОР-2026-0003",
+                    Title = "Согласовать окно плановых работ на магистрали",
+                    Description = "Подготовить график переключения каналов транспортной сети без прерывания сервиса",
+                    DepartmentId = deps["TRANSPORT"],
+                    Status = "Closed",
+                    CreatedAt = new DateTimeOffset(2026, 11, 3, 14, 20, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
+                    DueDate = new DateTimeOffset(2026, 11, 6, 17, 0, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
+                    StartedAt = new DateTimeOffset(2026, 11, 3, 15, 0, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
+                    ClosedAt = new DateTimeOffset(2026, 11, 4, 12, 40, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
+                    CreatedByUserId = manager.Id,
+                    AssigneeUserId = exec2.Id
+                },
+                new Assignment
+                {
+                    Number = "ПОР-2026-0004",
+                    Title = "Выездная проверка резервного питания базового узла",
+                    Description = "Проверить ёмкость аккумуляторных батарей и работу дизель-генератора на узле связи",
+                    DepartmentId = deps["OPERATIONS"],
+                    Status = "Cancelled",
+                    CreatedAt = new DateTimeOffset(2026, 11, 4, 16, 45, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
+                    DueDate = new DateTimeOffset(2026, 11, 7, 17, 0, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
+                    CancelReason = "Работы перенесены в плановый график капитального ремонта на следующий квартал",
+                    CreatedByUserId = manager.Id,
+                    AssigneeUserId = null
+                },
+                new Assignment
+                {
+                    Number = "ПОР-2026-0005",
+                    Title = "Проверить резервный канал связи на узле Б",
+                    Description = "После грозы наблюдается затухание сигнала на резервной линии транспортной сети",
+                    DepartmentId = deps["TRANSPORT"],
+                    Status = "New",
+                    CreatedAt = new DateTimeOffset(2026, 11, 5, 11, 0, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
+                    DueDate = new DateTimeOffset(2026, 11, 7, 12, 0, 0, TimeSpan.FromHours(3)).ToUniversalTime(),
+                    CreatedByUserId = manager.Id,
+                    AssigneeUserId = null
+                }
             );
-            db.SaveChanges();
+            await db.SaveChangesAsync(ct);
         }
     }
 }

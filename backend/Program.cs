@@ -1,25 +1,21 @@
 using backend.Data;
-using backend.Repositories;
+using backend.Exceptions;
 using backend.Security;
 using backend.Services;
+using backend.Stores;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Фиксируем HTTP-порт 5000 по умолчанию
 builder.WebHost.UseUrls("http://localhost:5000");
 
-// Issue #20 (5.3): строгий режим валидации моделей и десериализации JSON
+// Issue 5.3: строгий режим валидации моделей через DataAnnotations + [ApiController]
 builder.Services
     .AddControllers(options =>
     {
         options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = false;
-    })
-    .AddJsonOptions(options =>
-    {
-        options.JsonSerializerOptions.AllowTrailingCommas = false;
     })
     .ConfigureApiBehaviorOptions(options =>
     {
@@ -36,13 +32,19 @@ builder.Services
         };
     });
 
-// Issue #16 (4.2): единый централизованный обработчик исключений без дублирования логики
-builder.Services.AddProblemDetails();
+// Issue 4.2: глобальный обработчик ошибок без дублирующего middleware
+builder.Services.AddProblemDetails(o =>
+{
+    o.CustomizeProblemDetails = ctx =>
+    {
+        ctx.ProblemDetails.Extensions["traceId"] = ctx.HttpContext.TraceIdentifier;
+    };
+});
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
-// Issue #8 (1.8): настройка CORS для сквозных запросов с фронтенда Vue 3 (http://localhost:5173)
+// Issue 1.8: настройка CORS для сквозных запросов с фронтенда Vue 3 (http://localhost:5173)
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
-    ?? new[] { "http://localhost:5173", "http://127.0.0.1:5173" };
+    ?? ["http://localhost:5173", "http://127.0.0.1:5173"];
 
 builder.Services.AddCors(options =>
 {
@@ -54,11 +56,12 @@ builder.Services.AddCors(options =>
     });
 });
 
-// Issue #14 (3.2): аутентификация для защищённых служебных эндпоинтов (GET /info)
+// Issue 1.4, 3.2, 5.2: аутентификация и авторизация по ролям Manager / Executor / Viewer
+builder.Services.AddSingleton<ITokenService, HmacTokenService>();
 builder.Services
-    .AddAuthentication(ApiKeyAuthenticationOptions.DefaultScheme)
-    .AddScheme<ApiKeyAuthenticationOptions, ApiKeyAuthenticationHandler>(
-        ApiKeyAuthenticationOptions.DefaultScheme, _ => { });
+    .AddAuthentication(BearerTokenAuthOptions.DefaultScheme)
+    .AddScheme<BearerTokenAuthOptions, BearerTokenAuthHandler>(
+        BearerTokenAuthOptions.DefaultScheme, _ => { });
 builder.Services.AddAuthorization();
 
 builder.Services.AddEndpointsApiExplorer();
@@ -70,12 +73,13 @@ builder.Services.AddSwaggerGen(options =>
         Version = "v1"
     });
 
-    options.AddSecurityDefinition("ApiKey", new OpenApiSecurityScheme
+    options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        Description = "Ключ доступа в заголовке X-Api-Key (по умолчанию: taskcontrol-dev-key)",
-        Name = ApiKeyAuthenticationOptions.ApiKeyHeaderName,
+        Description = "Введите Bearer-токен (из POST /api/auth/login или учебный токен: dev-manager / dev-executor / dev-viewer)",
+        Name = "Authorization",
         In = ParameterLocation.Header,
-        Type = SecuritySchemeType.ApiKey
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer"
     });
 
     options.AddSecurityRequirement(new OpenApiSecurityRequirement
@@ -86,7 +90,7 @@ builder.Services.AddSwaggerGen(options =>
                 Reference = new OpenApiReference
                 {
                     Type = ReferenceType.SecurityScheme,
-                    Id = "ApiKey"
+                    Id = "Bearer"
                 }
             },
             Array.Empty<string>()
@@ -105,21 +109,21 @@ if (string.IsNullOrWhiteSpace(connectionString))
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
 
-// Issue #15 (4.1): регистрация слоя Repository и сервиса бизнес-логики через DI
-builder.Services.AddScoped<IAssignmentRepository, EfAssignmentRepository>();
+// Issue 4.1: регистрация слоя Store (IAssignmentStore, IUserStore) и бизнес-сервиса через DI
+builder.Services.AddScoped<IAssignmentStore, EfAssignmentStore>();
+builder.Services.AddScoped<IUserStore, EfUserStore>();
 builder.Services.AddScoped<IAssignmentService, AssignmentService>();
 
 var app = builder.Build();
 
-// При старте проверяем/накатываем миграции и при пустых справочниках заполняем начальные данные
 using (var scope = app.Services.CreateScope())
 {
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     try
     {
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.Database.Migrate();
-        DbSeeder.SeedIfEmpty(db);
+        await db.Database.MigrateAsync();
+        await DbSeeder.SeedIfEmptyAsync(db);
     }
     catch (Exception ex)
     {
@@ -131,6 +135,7 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseExceptionHandler();
+app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
 {
