@@ -1,4 +1,3 @@
-// Сервис аутентификации JWT (ЛР11: единый способ входа — Authorization: Bearer <token>)
 const TOKEN_KEY = 'taskcontrol_jwt'
 const USER_KEY = 'taskcontrol_user'
 const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
@@ -42,13 +41,22 @@ export async function login(email, password) {
       body: JSON.stringify({ email, password })
     })
   } catch {
-    const err = new Error('Нет связи с сервером')
+    const err = new Error('Нет связи с сервером (проверьте запуск backend на http://localhost:5000)')
     err.isNetworkError = true
     throw err
   }
 
   if (!response.ok) {
-    const err = new Error(response.status === 401 ? 'Неверный email или пароль' : `Ошибка входа (${response.status})`)
+    let detail = ''
+    try {
+      const data = await response.json()
+      detail = data?.detail || data?.title || ''
+    } catch {
+      detail = ''
+    }
+    const err = new Error(
+      detail || (response.status === 401 ? 'Неверный email или пароль' : `Ошибка входа (${response.status})`)
+    )
     err.status = response.status
     throw err
   }
